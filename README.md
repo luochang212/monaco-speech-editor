@@ -14,7 +14,7 @@ Try the editor out [on my website](https://luochang212.github.io/monaco-speech-e
 
 ## Run Locally
 
-Use Node.js 24. Download the repository.
+Use Node.js 24. Download the repository. The editor uses React, Zustand, strict TypeScript and Vite. Run `npm run typecheck` for type checks alone. The production build also runs this check.
 
 ```
 git clone https://github.com/luochang212/monaco-speech-editor.git
@@ -25,12 +25,22 @@ npm run dev
 
 Open the URL printed by Vite. Append `?lang=zh` for Chinese.
 
+### Local workspace
+
+Import opens copies of one or more text files. Changes to contents, names, language, the active file and deleted files are saved in this browser's local storage for this site. Refresh restores the workspace without executing saved code. Use Download to keep a separate copy. Clearing site data removes the workspace. If storage is full or another tab saved a different workspace, download changes before leaving.
+
+### Frontend structure
+
+- `src/App.tsx` composes the sidebar, settings, toolbar and console. React renders the file list and keeps the Monaco host mounted across panel changes.
+- `src/state.ts` exposes three Zustand stores. Components subscribe to individual values. Keyboard handlers and the editor and speech engines use the same stores via `getState()` and `setState()`.
+- `src/main.tsx` mounts React before initializing Monaco, speech synthesis, shortcuts and the remaining DOM integrations. Monaco owns the editor contents and cursor events.
+
 ### Listening and navigation
 
 - Ctrl+Alt+Space opens Spotlight. Up/down select, left/right toggle and announce the new state. Ctrl+Alt+I opens Linear Index. Left/right repeat the shortcut, Enter runs it. Escape restores focus. On macOS use Option for Alt. The same features are available in the sidebar if your screen reader reserves these keys.
 - Ctrl+Alt+V toggles Overview. Ctrl+Alt+D summarizes the file. Ctrl+Alt+P reports indentation and enclosing structures at the first nonblank character. JavaScript, TypeScript and HTML with inline JavaScript use Lezer. Other languages retain line and character information. Counts cover simple variable declarations and can be incomplete for destructuring or unfinished syntax.
 - Ctrl+Alt+M toggles Music. Web Audio synthesizes the original pairs of cues locally. Ctrl+Alt+S stops playback. Tab leaves Monaco. Use the editor command palette to change Tab focus mode.
-- Ctrl+Alt+R runs the active buffer. Ctrl+Alt+B toggles output without running code. Browser runs HTML or JavaScript in a sandboxed frame with a DOM. JS Worker runs JavaScript without a DOM in a dedicated worker inside an isolated frame, with a 10 second limit. Stop ends the embedded session. Ctrl+Alt+E reads the rendered page and Ctrl+Alt+L reads logs. Only run trusted code. Browser mode still permits external requests and long-running scripts that may block the tab.
+- Ctrl+Alt+R runs the active buffer. Ctrl+Alt+B toggles output without running code. Auto previews HTML and sends JavaScript to JS Worker. Select Browser explicitly for scripts that need the DOM. Browser runs HTML or JavaScript in a sandboxed frame with a DOM. JS Worker runs JavaScript without a DOM in a dedicated worker inside an isolated frame, with a 10 second limit. Stop ends the embedded session. Ctrl+Alt+E reads the rendered page and Ctrl+Alt+L reads logs. Only run trusted code. Browser mode still permits external requests and long-running scripts that may block the tab.
 - Explorer → Local versions explicitly saves snapshots to `~/.monaco-speech.sqlite` via localhost during development or preview. The browser stores the lookup key. The same filename and language share the last 20 versions in that browser origin. Renaming or clearing site data breaks the association. Open a version as a separate buffer. Download important files before leaving. Static hosting has no version service.
 - Run `npm run build`, then `npm run preview -- --port 4193`. In another terminal run `npm run smoke` with Chrome installed. This writes a test snapshot and checks keyboard navigation, playback sequencing with mocked speech synthesis, console output, recovery and axe results. Screen reader and audio quality testing still require human listeners.
 
@@ -48,8 +58,8 @@ File Manager:
 Console:
 
 - Display HTML file in an iframe
-- Display HTML file in a new tab
-- Display HTML file in a new window
+- Expand or restore the output panel, and clear its console
+- Run JavaScript in a dedicated worker
 - Display the output of console.log()
 
 Themes:
