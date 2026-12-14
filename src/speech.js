@@ -696,7 +696,7 @@ function speak() {
     var id = ++speechId;
     var utterThis = new SpeechSynthesisUtterance(inputTxt);
     utterThis.onend = function (event) {
-      if (speechId !== id) return;  // 过期事件（被 cancel 打断），忽略
+      if (speechId !== id) return; // 过期事件（被 cancel 打断），忽略
       document.getElementById('play-pause').src = './images/play-solid.svg';
       state.clickNumber = 0;
       pauseResume = 'R';
@@ -724,7 +724,7 @@ function speak() {
 
 function doStop() {
   pauseResume = 'R';
-  speechId++;  // 使当前 utterance 的 onend 失效，防止竞态
+  speechId++; // 使当前 utterance 的 onend 失效，防止竞态
   window.speechSynthesis.cancel();
   state.clickNumber = 0;
   document.getElementById('play-pause').src = './images/play-solid.svg';

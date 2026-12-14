@@ -8,9 +8,7 @@ Monaco Speech Editor 是一款在线代码编辑器。内置强大的语音辅�
 
 ## 快速开始
 
- 点击[本链接]( https://luochang212.github.io/gadget/monaco-speech-editor/)，在线运行应用。 
- 
-
+点击[本链接](https://luochang212.github.io/gadget/monaco-speech-editor/)，在线运行应用。
 
 ## 本地运行
 
@@ -63,12 +61,12 @@ git clone https://github.com/luochang212/monaco-speech-editor.git
 
 如果你是一个视障用户，请打开上面的链接，并在链接之后加上路由 `#tutorial`。这会触发一个语音引导，该语音引导将教你如何使用以及探索本应用的功能。（PS: 因为 [Google 公司的政策](https://www.chromestatus.com/feature/5687444770914304)，通过路由自动播放语音的功能可能无法在 Google Chrome 以及使用其内核的其他浏览器上使用。但是用户仍能通过编辑器首页的按钮播放本语音教程。）
 
-如果你是一个拥有正常视力的用户，并且不想被本软件的自动语音播放事件打扰。只需在原网页链接后增加路由 `#mute` 即可静止所有自动语音播放事件。 
+如果你是一个拥有正常视力的用户，并且不想被本软件的自动语音播放事件打扰。只需在原网页链接后增加路由 `#mute` 即可静止所有自动语音播放事件。
 
 <details>
 <summary>完整路由列表</summary>
 
-| 路由             | 对应的初始化设置                                    |
+| 路由            | 对应的初始化设置                                  |
 | --------------- | ------------------------------------------------- |
 | #load-demo      | load demo                                         |
 | #dark           | turn on night mode                                |
@@ -87,7 +85,6 @@ git clone https://github.com/luochang212/monaco-speech-editor.git
 | #dark&mute      | turn on night mode and disable any autoplay event |
 
 </details>
-
 
 ## 依赖
 
