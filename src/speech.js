@@ -1,10 +1,15 @@
+import playIcon from '../images/play-solid.svg';
+import pauseIcon from '../images/pause-solid.svg';
+import { isZh } from './i18n.js';
+import { overview } from './overview.js';
+import { parts, chord, audioContext } from './music.js';
 import { state } from './state.js';
 import * as monaco from 'monaco-editor';
 
 // ── 语音合成全局（模块内） ──
 
 var synth = window.speechSynthesis;
-var inputTxt = '';
+
 var pauseResume = 'R';
 var speechId = 0;
 var voiceSelect = document.querySelector('.voice-select');
@@ -17,6 +22,7 @@ var rateValue = document.querySelector('.rate-value');
 var voices = [];
 
 function populateVoiceList() {
+  if (!synth) return;
   voices = synth.getVoices().sort(function (a, b) {
     const aname = a.name.toUpperCase(),
       bname = b.name.toUpperCase();
@@ -24,8 +30,18 @@ function populateVoiceList() {
     else if (aname == bname) return 0;
     else return +1;
   });
-  var selectedIndex =
-    voiceSelect.selectedIndex < 0 ? 0 : voiceSelect.selectedIndex;
+  var selectedIndex = voices.findIndex(
+    v => v.name === voiceSelect.selectedOptions[0]?.dataset.name
+  );
+  if (selectedIndex < 0)
+    selectedIndex = voices.findIndex(v =>
+      v.lang.startsWith(isZh() ? 'zh' : 'en')
+    );
+  if (selectedIndex < 0)
+    selectedIndex = Math.max(
+      0,
+      voices.findIndex(v => v.default)
+    );
   voiceSelect.innerHTML = '';
   for (var i = 0; i < voices.length; i++) {
     var option = document.createElement('option');
@@ -43,7 +59,7 @@ function populateVoiceList() {
 }
 
 populateVoiceList();
-if (speechSynthesis.onvoiceschanged !== undefined) {
+if (synth) {
   speechSynthesis.onvoiceschanged = populateVoiceList;
 }
 
@@ -61,13 +77,24 @@ rate.onchange = function () {
 // ═══════════════════════════════════════════════════════════
 
 function easySpeak(val) {
-  doStop();
-  inputTxt = val;
-  speak();
+  start(val, false);
 }
 
+const punctuation = Object.fromEntries(
+  Array.from(' !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~').map((c, i) => [
+    c,
+    '空格 感叹号 双引号 井号 美元符 百分号 与号 单引号 左圆括号 右圆括号 星号 加号 逗号 减号 点 斜杠 冒号 分号 小于 等于 大于 问号 艾特 左方括号 反斜杠 右方括号 插入符 下划线 反引号 左花括号 竖线 右花括号 波浪号'.split(
+      ' '
+    )[i]
+  ])
+);
 // character mode
 function charSpeak(val) {
+  if (isZh())
+    return Array.from(
+      val,
+      c => punctuation[c] || (/[A-Z]/.test(c) ? '大写 ' + c : c)
+    ).join(' ');
   var res = '';
   for (var i = 0; i < val.length; i++) {
     var temp = val[i];
@@ -259,6 +286,10 @@ function charSpeak(val) {
 
 // code mode
 function codeSpeak(val) {
+  if (isZh())
+    return Array.from(val, c =>
+      c !== ' ' && punctuation[c] ? ' ' + punctuation[c] + ' ' : c
+    ).join('');
   // important symbols won't be ignored
   // 重要的符号不省略
   // 部分采取charSpeak的策略，但是没有在每个字符之间都加空格，只在转成文字的符号前后加了空格
@@ -370,226 +401,61 @@ function codeSpeak(val) {
   return res;
 }
 
-// code music mode
-// 构造一种数据类型
-// false: 不是符号
-// true: 是符号
-var Word = {
-  value: '',
-  isSymbol: false
-};
-
-function findSymbolIndex(val) {
-  // 文本预处理
-  // 当遇到一个符号时，返回符号在val中的index，然后再在符号的前后进行切割，再把切割后的代码段存放进数组里
-  var symbolIndex;
-  var symbolIndexArr = [];
-  var temp;
-  for (var i = 0; i < val.length; i++) {
-    temp = val[i];
-    switch (temp) {
-      case '(':
-        symbolIndex = i;
-        break;
-      case ')':
-        symbolIndex = i;
-        break;
-      case ';':
-        symbolIndex = i;
-        break;
-      case '\"':
-        symbolIndex = i;
-        break;
-      case '<':
-        symbolIndex = i;
-        break;
-      case '>':
-        symbolIndex = i;
-        break;
-      case '[':
-        symbolIndex = i;
-        break;
-      case ']':
-        symbolIndex = i;
-        break;
-      case '{':
-        symbolIndex = i;
-        break;
-      case '}':
-        symbolIndex = i;
-        break;
-      default:
-        symbolIndex = -1;
+let stopNotes;
+function start(value, music) {
+  doStop();
+  const id = speechId;
+  state.musicToggle = music;
+  if (music && window.AudioContext) audioContext().resume();
+  const stream = parts(value, music);
+  state.clickNumber = 1;
+  document.getElementById('play-pause').src = pauseIcon;
+  function next() {
+    if (id !== speechId) return;
+    stopNotes = null;
+    const part = stream.next().value;
+    if (!part) {
+      doStop();
+      return;
     }
-    if (symbolIndex != -1) {
-      symbolIndexArr.push(symbolIndex);
+    if (part.notes && window.AudioContext) {
+      stopNotes = chord(part.notes, Number(rate.value), next);
+      return;
     }
-  }
-  return symbolIndexArr;
-}
-
-function createWordArray(val) {
-  var symbolIndexArray = findSymbolIndex(val); // 所有特殊符号在val里的index序号的集合
-  // 下面的循环对symbolIndexArray里的序号进行遍历
-  // 下面这个变量是用来记录我们循环中遍历到的序号的前一个序号在数值上加一的数
-  var previousIndex = 0;
-  var tempStr;
-  var wordArray = [];
-  for (var i = 0; i < symbolIndexArray.length; i++) {
-    // 该val[symbolIndexArray[i]]之前，val[symbolIndexArray[i]-1]之后的字符串
-    tempStr = val.slice(previousIndex, symbolIndexArray[i]);
-    if (tempStr != '') {
-      var newWord = Object.create(Word);
-      newWord.value = tempStr;
-      newWord.isSymbol = false;
-      wordArray.push(newWord);
-    }
-
-    // 该val[symbolIndexArray[i]]进入数值
-    var newWord = Object.create(Word);
-    newWord.value = val[symbolIndexArray[i]];
-    newWord.isSymbol = true;
-    wordArray.push(newWord);
-
-    // 更新previousIndex
-    previousIndex = symbolIndexArray[i] + 1;
-  }
-  return wordArray;
-}
-
-// 创建音乐
-var audio_1, audio_2;
-var audio_id_1, audio_id_2;
-function CreateMusic(char) {
-  audio_id_1 = '';
-  audio_id_2 = '';
-  // 先播audio_id_2，再播audio_id_1
-  switch (char) {
-    case '(':
-      audio_id_1 = 'piano-ff-1';
-      audio_id_2 = 'piano-e-1';
-      break;
-    case ')':
-      audio_id_1 = 'piano-e-1';
-      audio_id_2 = 'piano-gg-1';
-      break;
-    case ';':
-      audio_id_2 = 'Big-Rack-Tom';
-      break;
-    case '\"':
-      audio_id_1 = 'Hi-Hat-Closed';
-      audio_id_2 = 'Hi-Hat-Closed-1';
-      break;
-    case '<':
-      audio_id_1 = 'piano-aa-1';
-      audio_id_2 = 'piano-f-1';
-      break;
-    case '>':
-      audio_id_1 = 'piano-g-1';
-      audio_id_2 = 'piano-a-1';
-      break;
-    case '[':
-      audio_id_1 = 'Snare';
-      audio_id_2 = 'Hi-Hat-Closed';
-      break;
-    case ']':
-      audio_id_1 = 'Hi-Hat-Closed';
-      audio_id_2 = 'Snare';
-      break;
-    case '{':
-      audio_id_1 = 'Snare';
-      audio_id_2 = 'Kick';
-      break;
-    case '}':
-      audio_id_1 = 'Kick';
-      audio_id_2 = 'Snare';
-      break;
-  }
-  if (audio_id_1 != '') {
-    audio_1 = document.getElementById(audio_id_1);
-    setTimeout(() => {
-      audio_1.play();
-    }, 250); // 125 250
-    audio_2 = document.getElementById(audio_id_2);
-    audio_2.play();
-    audio_2.onended = function () {
-      // 这里的audio_2 换成audio_1会念乱码
-      playNext();
+    const text = music ? codeSpeak(part.text || 'symbol') : part.text;
+    const fallback = () => {
+      if (id === speechId) {
+        document.getElementById('speech-status').textContent = text;
+        doStop();
+      }
     };
-  } else {
-    audio_2 = document.getElementById(audio_id_2);
-    audio_2.play();
-    audio_2.onended = function () {
-      playNext();
-    };
-  }
-}
-
-var wordArray;
-function musicSpeak(val) {
-  // 把回车去掉
-  val = val.replace(/(\r\n|\n|\r)/gm, '');
-
-  wordArray = createWordArray(val); // 带判断是否是特殊符号的字符串集合
-
-  // 除非上一段语音结束，否则不能播放下一段
-  state.musicIndex = 0;
-  state.musicToggle = true;
-  easySpeak(' ');
-  // console.log(musicToggle)
-}
-
-// code music 功能在一次播放中要调用好多次easySpeak
-// 而且是在一次播放完毕以后，自动播放下一段
-// 因此，我们需要加一个变量监听器，来监听上一段语音是否已经播放完毕了
-function playNext() {
-  // console.log('hiii');
-  if (state.musicIndex < wordArray.length && state.musicToggle == true) {
-    if (wordArray[state.musicIndex].isSymbol == false) {
-      // code spaek
-      // console.log(wordArray[musicIndex].value);
-      easySpeak(codeSpeak(wordArray[state.musicIndex].value));
-    } else {
-      CreateMusic(wordArray[state.musicIndex].value);
+    if (!synth) {
+      fallback();
+      return;
     }
-    state.musicIndex++;
-    if (state.musicIndex == wordArray.length) {
-      state.musicToggle = false;
-      // console.log(musicToggle);
-    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voice = voices[voiceSelect.selectedIndex];
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice?.lang || (isZh() ? 'zh-CN' : 'en-US');
+    utterance.pitch = Number(pitch.value);
+    utterance.rate = Number(rate.value);
+    utterance.onend = next;
+    utterance.onerror = fallback;
+    synth.speak(utterance);
   }
+  next();
 }
-
-// overview mode
-function overDocSpeak() {
-  var index = state.findActiveEditor();
-  var file_name = state.fileArray[index - 1].fileName;
-  var max_line = state.myEditor.getModel().getLineCount();
-  var char_count = state.myEditor.getValue().length;
-  // + how many functions, how many variables
-  var res =
-    'the filename is ' +
-    file_name +
-    ' the row count is ' +
-    max_line +
-    '  and there are ' +
-    char_count +
-    'characters in this file ';
-  return res;
+function musicSpeak(value) {
+  start(value, true);
 }
-
-function overLineSpeak(line_number) {
-  var char_count = state.myEditor.getModel().getLineContent(line_number).length;
-  // + 变量的数量，是否在函数里，是否在控制结构里 this line belong to function blablabla
-  var res =
-    'This is line ' +
-    line_number +
-    ' This line have ' +
-    char_count +
-    ' characters ';
-  return res;
+function summary(line) {
+  return overview(
+    state.myEditor.getModel(),
+    state.fileArray[state.findActiveEditor() - 1].fileName,
+    isZh(),
+    line
+  );
 }
-
 function speakDocument() {
   // console.log(myEditor);
   if (state.modeController == 'easySpeak') {
@@ -599,7 +465,7 @@ function speakDocument() {
   } else if (state.modeController == 'codeSpeak') {
     easySpeak(codeSpeak(state.myEditor.getValue()));
   } else if (state.modeController == 'overSpeak') {
-    easySpeak(overDocSpeak());
+    easySpeak(summary());
   } else if (state.modeController == 'musicSpeak') {
     musicSpeak(state.myEditor.getValue());
   } else {
@@ -615,7 +481,7 @@ function speakByLine(line_number) {
   } else if (state.modeController == 'codeSpeak') {
     easySpeak(codeSpeak(state.myEditor.getModel().getLineContent(line_number)));
   } else if (state.modeController == 'overSpeak') {
-    easySpeak(overLineSpeak(line_number));
+    easySpeak(summary(Number(line_number)));
   } else if (state.modeController == 'musicSpeak') {
     musicSpeak(state.myEditor.getModel().getLineContent(line_number));
   } else {
@@ -629,7 +495,14 @@ function speakByLineFunc() {
     easySpeak("You didn't input anything");
     // alert("Please input something!");
   } else {
-    speakByLine(lineNumber);
+    const n = Number(lineNumber);
+    if (
+      Number.isInteger(n) &&
+      n >= 1 &&
+      n <= state.myEditor.getModel().getLineCount()
+    )
+      speakByLine(n);
+    else easySpeak(isZh() ? '行号超出范围' : 'Line out of range');
   }
 }
 
@@ -669,13 +542,15 @@ function clickJumpToLine() {
 // 因为变量pauseResume无法传出，故把doPauseResume函数从script.js迁来这儿
 function doPauseResume() {
   if (pauseResume == 'R') {
-    window.speechSynthesis.pause();
-    document.getElementById('play-pause').src = './images/play-solid.svg';
+    synth?.pause();
+    if (stopNotes) audioContext().suspend();
+    document.getElementById('play-pause').src = playIcon;
     // document.getElementById('control-button').setAttribute("class", "play");
     pauseResume = 'P';
   } else if (pauseResume == 'P') {
-    window.speechSynthesis.resume();
-    document.getElementById('play-pause').src = './images/pause-solid.svg';
+    synth?.resume();
+    if (stopNotes) audioContext().resume();
+    document.getElementById('play-pause').src = pauseIcon;
     // document.getElementById('control-button').setAttribute("class", "pause");
     pauseResume = 'R';
   } else {
@@ -684,75 +559,33 @@ function doPauseResume() {
   return false;
 }
 
-// 因为变量clickNumber无法传出，故把speak函数从script.js迁来这儿
-function speak() {
-  pauseResume = 'R';
-  if (synth.speaking) {
-    console.error('speechSynthesis.speaking');
-    return;
-  }
-
-  if (inputTxt !== '') {
-    var id = ++speechId;
-    var utterThis = new SpeechSynthesisUtterance(inputTxt);
-    utterThis.onend = function (event) {
-      if (speechId !== id) return; // 过期事件（被 cancel 打断），忽略
-      document.getElementById('play-pause').src = './images/play-solid.svg';
-      state.clickNumber = 0;
-      pauseResume = 'R';
-      if (state.musicToggle == true) {
-        playNext();
-      }
-      // console.log('SpeechSynthesisUtterance.onend');
-    };
-    utterThis.onerror = function (event) {
-      console.error('SpeechSynthesisUtterance.onerror');
-    };
-    var selectedOption =
-      voiceSelect.selectedOptions[0].getAttribute('data-name'); // "Google UK English Female";
-    for (var i = 0; i < voices.length; i++) {
-      if (voices[i].name === selectedOption) {
-        utterThis.voice = voices[i];
-        break;
-      }
-    }
-    utterThis.pitch = pitch.value;
-    utterThis.rate = rate.value;
-    synth.speak(utterThis);
-  }
-}
-
 function doStop() {
   pauseResume = 'R';
   speechId++; // 使当前 utterance 的 onend 失效，防止竞态
-  window.speechSynthesis.cancel();
+  state.musicToggle = false;
+  stopNotes?.();
+  stopNotes = null;
+  synth?.cancel();
+  if (synth?.paused) synth.resume();
   state.clickNumber = 0;
-  document.getElementById('play-pause').src = './images/play-solid.svg';
+  document.getElementById('play-pause').src = playIcon;
   return false;
 }
 
 function play() {
-  state.musicToggle = false;
-  var testTxt = state.myEditor
-    .getModel()
-    .getLineContent(state.currentLineNumber);
-  if (testTxt == '') {
-    easySpeak('Information from monaco speech editor: ' + 'This line is empty');
-    // alert("This line is empty.");
-    return -1;
-  }
-
-  state.clickNumber++;
-  if (state.clickNumber == 1) {
-    // doStop();  // 没有必要，inputTxt只有一个，占用不会发生
-    // 第一次点击是播放，第二第三第n次该键的功能变成播放和暂停，一行播放结束以后clickNumber归零
-    pauseResume = 'R';
-    speakByLine(state.currentLineNumber);
-    document.getElementById('play-pause').src = './images/pause-solid.svg';
-  } else {
+  if (state.clickNumber) {
     doPauseResume();
-    // console.log(clickNumber);
+    return;
   }
+  const line = state.myEditor.getPosition().lineNumber;
+  if (
+    !state.myEditor.getModel().getLineContent(line).trim() &&
+    state.modeController !== 'overSpeak'
+  ) {
+    easySpeak(isZh() ? '空行' : 'This line is empty');
+    return;
+  }
+  speakByLine(line);
 }
 
 function backward() {
@@ -796,13 +629,7 @@ export {
   easySpeak,
   charSpeak,
   codeSpeak,
-  findSymbolIndex,
-  createWordArray,
-  CreateMusic,
   musicSpeak,
-  playNext,
-  overDocSpeak,
-  overLineSpeak,
   speakDocument,
   speakByLine,
   speakByLineFunc,
@@ -810,7 +637,6 @@ export {
   cursorJumpToLine,
   clickJumpToLine,
   doPauseResume,
-  speak,
   doStop,
   play,
   backward,

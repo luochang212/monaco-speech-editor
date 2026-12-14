@@ -1,3 +1,6 @@
+import demoUrl from '../data/code.json?url';
+import { Download, Trash2, Pencil, createElement } from 'lucide';
+import { isZh } from './i18n.js';
 import { state } from './state.js';
 import { newEditor, activeEditor, findActiveEditor } from './editor.js';
 import * as monaco from 'monaco-editor';
@@ -71,6 +74,7 @@ function configureEditableTextarea(id, modifyClassName, readOnlyClassName) {
       document.getElementById('file-list-input-' + index.toString(10)).value =
         state.fileArray[index - 1].fileName;
     }
+    document.getElementById('current-name').textContent = this.value;
   };
 }
 
@@ -116,6 +120,8 @@ function configureFilenameText(
       if ((state.closeClickSpan == 'y') & (active_index == index)) {
         document.getElementById('editable-textarea').value =
           state.fileArray[index - 1].fileName;
+        document.getElementById('current-name').textContent =
+          state.fileArray[index - 1].fileName;
       }
     }
     state.closeClickSpan = 'n';
@@ -146,30 +152,29 @@ function addFileView() {
   input_span.appendChild(input);
   document.getElementById('my-file-list').appendChild(li);
 
-  var save_span = document.createElement('SPAN');
-  save_span.className = 'save';
-  var img = document.createElement('IMG');
-  img.src = './images/save-solid.svg';
-  img.className = 'title-icon';
-  save_span.appendChild(img);
-  li.appendChild(save_span);
-
-  var trash_span = document.createElement('SPAN');
-  trash_span.className = 'trash';
-  var img = document.createElement('IMG');
-  img.src = './images/trash-alt-solid.svg';
-  img.className = 'title-icon';
-  trash_span.appendChild(img);
-  li.appendChild(trash_span);
-
-  var edit_span = document.createElement('SPAN');
-  edit_span.className = 'editable';
-  edit_span.id = 'file-list-edit-' + state.fileCounter.toString(10);
-  var img = document.createElement('IMG');
-  img.src = './images/pen-solid.svg';
-  img.className = 'title-icon';
-  edit_span.appendChild(img);
-  li.appendChild(edit_span);
+  input.setAttribute('aria-label', isZh() ? '文件名' : 'File name');
+  input.onkeydown = e => {
+    if (e.key === 'Enter') {
+      if (input.readOnly) {
+        input.click();
+        state.myEditor.focus();
+      } else input.blur();
+    }
+  };
+  for (const [action, icon, en, zh] of [
+    ['save', Download, 'Download', '下载'],
+    ['trash', Trash2, 'Delete', '删除'],
+    ['editable', Pencil, 'Rename', '改名']
+  ]) {
+    const button = document.createElement('button');
+    button.className = action;
+    button.title = isZh() ? zh : en;
+    button.setAttribute('aria-label', button.title);
+    if (action === 'editable')
+      button.id = 'file-list-edit-' + state.fileCounter;
+    button.append(createElement(icon));
+    li.append(button);
+  }
 
   // 此处投机取巧，除trash以外，其他原素是借用了trash的length值，因为数值相同
   var trash = document.getElementsByClassName('trash');
@@ -240,18 +245,6 @@ function addFile(code, language, fn) {
   new_container.id = 'container-' + state.fileCounter.toString(10);
   // console.log(fileCounter);
   new_container.className = 'container';
-  // 判断是否处于full screen
-  if (state.headerHidden == 'y') {
-    new_container.style.top = '28px';
-  } else {
-    new_container.style.top = '78px';
-  }
-  // 判断sidebar是否打开
-  if (state.leftSidebarStatus == 'o') {
-    new_container.style.left = '300px';
-  } else {
-    new_container.style.left = '50px';
-  }
   document.getElementById('monaco-speech-editor').appendChild(new_container);
   // 新建一个editor
   var editor = newEditor(new_container.id, code, language);
@@ -410,14 +403,39 @@ function download(filename, text) {
 // trash
 // 垃圾桶功能
 function findDeletedFiles() {
-  alert('Please open the console in your browser.');
-  console.log(state.fileArray);
+  const dialog = document.createElement('dialog');
+  dialog.id = 'trash-dialog';
+  const title = document.createElement('h2');
+  const deleted = state.fileArray.filter(f => f.isDelete === 'true');
+  title.textContent =
+    (isZh() ? '已删除文件' : 'Deleted files') + ' · ' + deleted.length;
+  dialog.setAttribute('aria-label', title.textContent);
+  dialog.append(title);
+  for (const f of deleted) {
+    const b = document.createElement('button');
+    b.textContent = (isZh() ? '恢复 ' : 'Restore ') + f.fileName;
+    b.onclick = () => {
+      f.isDelete = 'false';
+      document.getElementById('li-' + f.fileId).style.display = '';
+      activeEditor(Number(f.fileId));
+      dialog.close();
+      state.myEditor.focus();
+    };
+    dialog.append(b);
+  }
+  const close = document.createElement('button');
+  close.textContent = isZh() ? '关闭' : 'Close';
+  close.onclick = () => dialog.close();
+  dialog.append(close);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // load demo
 // 从json加载示例代码
 function loadDemo() {
-  fetch('./data/code.json')
+  fetch(demoUrl)
     .then(function (res) {
       return res.json();
     })

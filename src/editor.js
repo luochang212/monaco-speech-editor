@@ -9,8 +9,26 @@ var languageSelect = document.querySelector('.language-picker');
 monaco.editor.defineTheme('myTheme', {
   base: 'vs',
   inherit: true,
-  rules: [{ background: 'EDF9FA' }],
-  colors: { 'editor.lineHighlightBackground': '#0000FF20' }
+  rules: [
+    { token: 'tag', foreground: '553A9D' },
+    { token: 'tag.html', foreground: '553A9D' },
+    { token: 'attribute.name.css', foreground: '246075' },
+    { token: 'attribute.value.css', foreground: '93432A' },
+    { token: 'keyword', foreground: '663AA0' },
+    { token: 'metatag.content', foreground: '414D61' },
+    { token: 'string', foreground: '9A193D' },
+    { token: 'number', foreground: '056044' },
+    { token: 'delimiter', foreground: '414D61' },
+    { token: 'delimiter.html', foreground: '414D61' },
+    { token: 'attribute.name', foreground: 'A1172D' },
+    { token: 'attribute.value', foreground: '123A98' },
+    { token: 'metatag', foreground: '454C62' },
+    { token: 'comment', foreground: '346333' }
+  ],
+  colors: {
+    'editor.lineHighlightBackground': '#EDF4FF',
+    'editorLineNumber.foreground': '#526780'
+  }
 });
 monaco.editor.setTheme('myTheme');
 
@@ -38,11 +56,31 @@ var noCode = '';
 
 function newEditor(container_id, code, language) {
   var model = monaco.editor.createModel(code, language);
+  const size = Number(document.getElementById('font-size-input').value);
   var editor = monaco.editor.create(document.getElementById(container_id), {
-    model: model
+    model: model,
+    theme:
+      document.documentElement.dataset.theme === 'dark' ? 'vs-dark' : 'myTheme',
+    automaticLayout: true,
+    fontSize: size,
+    lineHeight: Math.round(size * 1.6),
+    fontFamily: '"SF Mono", Menlo, Consolas, monospace',
+    padding: { top: 16, bottom: 16 },
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    accessibilitySupport: 'on',
+    tabFocusMode: true,
+    ariaLabel: 'Monaco Speech Editor'
     // fontSize: editorFontSize
     // theme: "vs-dark"
   });
+  editor.onDidFocusEditorText(() =>
+    editor.updateOptions({
+      ariaLabel:
+        document.getElementById('editable-textarea').value +
+        ' · Monaco Speech Editor'
+    })
+  );
   state.editorArray.push(editor);
   // console.log(editor.language);
   return editor;
@@ -72,7 +110,13 @@ function updateLineColumnNumber() {
 
 function showLineColumn() {
   document.getElementById('show-line-column').innerHTML =
-    'Ln ' + state.currentLineNumber + ', Col ' + state.currentColumnNumber;
+    document.documentElement.lang === 'zh-CN'
+      ? '第 ' +
+        state.currentLineNumber +
+        ' 行，第 ' +
+        state.currentColumnNumber +
+        ' 列'
+      : 'Ln ' + state.currentLineNumber + ', Col ' + state.currentColumnNumber;
 }
 
 function valueChangeWithCursor() {
@@ -87,6 +131,7 @@ function updateCursorPosition() {
 }
 
 // 激活编辑器（核心：切换文件标签）
+let cursorSubscription;
 function activeEditor(index) {
   // 文件列表该文件背景高亮
   // 将当前新增文件的文件列表的li的class设为active
@@ -114,11 +159,13 @@ function activeEditor(index) {
 
   // 注册光标移动事件，每次移动触发更新
   var char;
-  state.myEditor.onDidChangeCursorPosition(e => {
+  cursorSubscription?.dispose();
+  updateCursorPosition();
+  cursorSubscription = state.myEditor.onDidChangeCursorPosition(() => {
     // console.log(JSON.stringify(e));
     updateCursorPosition();
     // 输入文字时触发语音反馈 voice feedback，会念出刚刚输入的文字
-    if (state.voiceFbToggole === true) {
+    if (state.voiceFbToggole === true && state.currentColumnNumber > 1) {
       char = state.myEditor.getModel().getValueInRange({
         startLineNumber: state.currentLineNumber,
         startColumn: state.currentColumnNumber - 1,
@@ -148,6 +195,8 @@ function activeEditor(index) {
   // languageSelect.value =
   // 用取巧的办法实现
   languageSelect.value = state.fileArray[index - 1].editorLanguage;
+  document.getElementById('current-name').textContent =
+    state.fileArray[index - 1].fileName;
 }
 
 function findActiveEditor() {

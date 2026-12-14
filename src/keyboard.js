@@ -11,6 +11,24 @@ import {
 } from './speech.js';
 
 export function initKeyboard() {
+  // Prevent Monaco's multi-cursor commands from handling speech navigation first.
+  document.addEventListener(
+    'keydown',
+    e => {
+      if (
+        e.ctrlKey &&
+        e.altKey &&
+        ['ArrowUp', 'ArrowDown', 'Space', 'Enter'].includes(e.code) &&
+        !e.target.closest('[role=listbox]')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.code === 'Space' && !e.repeat)
+          document.getElementById('spot-light-input').click();
+      }
+    },
+    true
+  );
   // keyup event
   // 快捷键设置
   document.addEventListener('keyup', e => {
@@ -27,13 +45,11 @@ export function initKeyboard() {
     } else if (e.ctrlKey && e.altKey && e.which == 38) {
       // 光标移动到下一行，并自动播放当前行
       // arrow up
-      backward();
-      play();
+      if (backward() !== -1) play();
     } else if (e.ctrlKey && e.altKey && e.which == 40) {
       // 光标移动到上一行，并自动播放当前行
       // arrow down
-      forward();
-      play();
+      if (forward() !== -1) play();
     } else if (e.ctrlKey && e.altKey && e.which == 65) {
       // 切换到chracter mode
       // a
@@ -96,18 +112,6 @@ export function initKeyboard() {
       // 打开夜间模式
       // n
       document.getElementById('night-mode-input').click();
-    }
-  });
-
-  // 为了防止按快捷键时输入空格
-  document.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.altKey && e.which == 32) {
-      // 取消对编辑器的聚焦
-      // spot light
-      // space
-      // 虽然这个失焦事件可以防止按键时光标到处跑，但当我蒙上眼睛测试以后发现，要回到焦点就真的很难
-      // document.activeElement.blur();
-      document.getElementById('spot-light-input').click();
     }
   });
 

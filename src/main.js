@@ -1,3 +1,4 @@
+import { initHistory } from './history.js';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
 import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
@@ -55,16 +56,18 @@ import {
   run,
   openInNewWindow,
   openInNewTab,
+  readResult,
   getIframeDocument,
   hideConsole,
   consoleInit
 } from './console.js';
-import { SLReact, createSLMember, initSpotlight } from './spotlight.js';
-import { LIReact, initLinearIndex } from './linear-index.js';
+import { initSpotlight } from './spotlight.js';
+import { initLinearIndex } from './linear-index.js';
 import { initKeyboard } from './keyboard.js';
 import {
   initVoiceCue,
   initSidebarNav,
+  initChrome,
   hideHeader,
   hideSection,
   clickLeftNav
@@ -142,9 +145,6 @@ document
   .getElementById('console-button')
   .addEventListener('click', function () {
     hideConsole();
-    if (state.consoleToggle == 's') {
-      run();
-    }
   });
 document
   .getElementById('console-button-run')
@@ -210,34 +210,14 @@ document
       state.musicToggle = false;
     }
   });
-document
-  .getElementById('result-area-input')
-  .addEventListener('click', function () {
-    document.getElementById('log-area-input').checked = false;
-    if (document.getElementById('result-area-input').checked === true) {
-      document.getElementById('console-result').style.width = '0';
-      document.getElementById('console-log').style.left = '0';
-    } else {
-      document.getElementById('console-result').style.width =
-        'calc((100vw - 50px)*0.6)';
-      document.getElementById('console-log').style.left =
-        'calc((100vw - 50px)*0.6)';
-    }
-  });
-document
-  .getElementById('log-area-input')
-  .addEventListener('click', function () {
-    document.getElementById('result-area-input').checked = false;
-    if (document.getElementById('log-area-input').checked === true) {
-      document.getElementById('console-log').style.left = '100vw';
-      document.getElementById('console-result').style.width = '100%';
-    } else {
-      document.getElementById('console-result').style.width =
-        'calc((100vw - 50px)*0.6)';
-      document.getElementById('console-log').style.left =
-        'calc((100vw - 50px)*0.6)';
-    }
-  });
+for (const [id, other] of [
+  ['result', 'log'],
+  ['log', 'result']
+]) {
+  document.getElementById(id + '-area-input').onclick = () => {
+    document.getElementById(other + '-area-input').checked = false;
+  };
+}
 document
   .getElementById('voice-feedback-input')
   .addEventListener('click', function () {
@@ -262,13 +242,9 @@ document
 document
   .getElementById('speak-console-result')
   .addEventListener('click', function () {
-    var doc = getIframeDocument('result-iframe');
-    var content = doc.body.innerText;
-    if (content == '') {
-      easySpeak('console result is empty');
-    } else {
-      easySpeak(content);
-    }
+    readResult(text =>
+      easySpeak(text || (isZh() ? '网页区为空' : 'Console result is empty'))
+    );
   });
 document
   .getElementById('speak-console-log')
@@ -289,21 +265,13 @@ document.getElementById('mute-input').addEventListener('click', function () {
   }
 });
 
-// ── spotlight / linear index 方向键监听器 ──
-document.addEventListener('keydown', e => {
-  if (state.spotLightToggle === true) {
-    SLReact(e);
-  } else if (state.LinearIndexToggle === true) {
-    LIReact(e);
-  }
-});
-
 // ── 初始化子模块（事件监听器） ──
 initSpotlight();
 initLinearIndex();
 initKeyboard();
 initVoiceCue();
 initSidebarNav();
+initHistory();
 initRouter();
 consoleInit();
 
@@ -321,13 +289,17 @@ configureFileSelect('upload');
 // ═══════════════════════════════════════════════════════════
 
 function init() {
-  state.SLArray = createSLMember(state.SLNameArray);
   addFile(htmlCode, 'html', '');
   document.getElementById('code-mode-input').click();
 }
 
 // ── i18n：如果是中文，替换 UI 文本 ──
 if (isZh()) {
+  document.querySelectorAll('.nav-title, #line-number label').forEach(el => {
+    for (const n of el.childNodes)
+      if (n.nodeType === 3 && n.textContent.trim())
+        n.textContent = t(n.textContent.trim());
+  });
   document.querySelectorAll('*').forEach(function (el) {
     // 只处理叶子节点（无子元素的文本节点包装在 span/button/p/label 中）
     if (el.children.length === 0 && el.textContent && el.textContent.trim()) {
@@ -344,6 +316,7 @@ if (isZh()) {
   });
 }
 
+initChrome();
 init();
 
 // document.getElementById("left-nav-button-4").click();

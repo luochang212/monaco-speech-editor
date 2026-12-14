@@ -10,7 +10,7 @@ Router.prototype.route = function (path, callback) {
 };
 Router.prototype.refresh = function () {
   this.currentUrl = location.hash.slice(1) || '/';
-  this.routes[this.currentUrl]();
+  this.routes[this.currentUrl]?.();
 };
 Router.prototype.init = function () {
   window.addEventListener('load', this.refresh.bind(this), false);
@@ -33,11 +33,10 @@ export function initRouter() {
     document.getElementById('night-mode-input').click();
   });
   router.route('full-screen', function () {
-    document.getElementById('left-nav-button-1').click();
-    document.getElementById('hide-header').click();
+    document.querySelector('.left-nav-button.active')?.click();
   });
   router.route('run', function () {
-    document.getElementById('console-button').click();
+    document.getElementById('console-button-run').click();
   });
   router.route('tutorial', function () {
     setTimeout(() => {
@@ -56,6 +55,9 @@ export function initRouter() {
   router.route('code-mode', function () {
     document.getElementById('code-mode-input').click();
   });
+  router.route('music-mode', () =>
+    document.getElementById('music-mode-input').click()
+  );
   router.route('overview-mode', function () {
     document.getElementById('overview-mode-input').click();
   });
@@ -70,7 +72,7 @@ export function initRouter() {
   });
   router.route('dark&run', function () {
     document.getElementById('night-mode-input').click();
-    document.getElementById('console-button').click();
+    document.getElementById('console-button-run').click();
   });
   router.route('dark&mute', function () {
     document.getElementById('night-mode-input').click();

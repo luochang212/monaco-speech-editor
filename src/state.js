@@ -20,11 +20,8 @@ export const state = {
 
   // Music Mode
   musicToggle: false,
-  musicIndex: 0,
 
   // Spotlight
-  spotLightToggle: false,
-  SLArray: null,
   SLNameArray: [
     'voice-cue-input',
     'character-mode-input',
@@ -38,29 +35,18 @@ export const state = {
     'result-area-input'
   ],
 
-  // Linear Index
-  LinearIndexToggle: false,
-
   // 光标位置（行号列号追踪）
   currentLineNumber: 1,
   currentColumnNumber: 1,
   clickNumber: 0,
 
-  // 全屏
-  headerHidden: 'y',
-
   // 控制台
   consoleToggle: 'h',
-  console_border_style: '0px none',
-  console_border_color: '#bbbbbb',
 
   // 侧边栏
   leftSidebarStatus: 'c',
   leftSidebarSelected: '',
   leftSidebarSelect: '',
-
-  // 焦点追踪（用于 Spotlight / Linear Index 关闭后恢复焦点）
-  activePosi: null,
 
   // 文件重命名防冲突
   closeClickSpan: 'n',
