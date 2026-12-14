@@ -1,35 +1,15 @@
 import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
 
 export default [
   js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
-    languageOptions: {
-      ecmaVersion: 2020,
-      sourceType: 'module',
-      globals: {
-        window: 'writable',
-        document: 'readonly',
-        console: 'readonly',
-        self: 'writable',
-        location: 'readonly',
-        URLSearchParams: 'readonly',
-        SpeechSynthesisUtterance: 'readonly',
-        speechSynthesis: 'readonly',
-        XMLHttpRequest: 'readonly',
-        FileReader: 'readonly',
-        setTimeout: 'readonly',
-        fetch: 'readonly',
-        alert: 'readonly',
-        prompt: 'readonly',
-        screen: 'readonly',
-        monaco: 'writable',
-        require: 'readonly'
-      }
-    },
+    files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'no-unused-vars': 'warn',
-      'no-undef': 'error',
-      'no-redeclare': 'off',
+      'no-var': 'off',
+      'prefer-const': 'off',
+      '@typescript-eslint/no-unused-vars': 'warn',
       'no-useless-escape': 'off',
       'no-empty': 'warn',
       'no-cond-assign': 'warn'

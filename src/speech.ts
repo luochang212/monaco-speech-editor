@@ -1,9 +1,10 @@
+import { byId } from './dom.ts';
 import playIcon from '../images/play-solid.svg';
 import pauseIcon from '../images/pause-solid.svg';
-import { isZh } from './i18n.js';
-import { overview } from './overview.js';
-import { parts, chord, audioContext } from './music.js';
-import { state } from './state.js';
+import { isZh } from './i18n.ts';
+import { overview } from './overview.ts';
+import { parts, chord, audioContext } from './music.ts';
+import { useEditor, useSpeech, currentEditor, activeFile } from './state.ts';
 import * as monaco from 'monaco-editor';
 
 // ── 语音合成全局（模块内） ──
@@ -12,71 +13,12 @@ var synth = window.speechSynthesis;
 
 var pauseResume = 'R';
 var speechId = 0;
-var voiceSelect = document.querySelector('.voice-select');
-
-var pitch = document.querySelector('#pitch');
-var pitchValue = document.querySelector('.pitch-value');
-var rate = document.querySelector('#rate');
-var rateValue = document.querySelector('.rate-value');
-
-var voices = [];
-
-function populateVoiceList() {
-  if (!synth) return;
-  voices = synth.getVoices().sort(function (a, b) {
-    const aname = a.name.toUpperCase(),
-      bname = b.name.toUpperCase();
-    if (aname < bname) return -1;
-    else if (aname == bname) return 0;
-    else return +1;
-  });
-  var selectedIndex = voices.findIndex(
-    v => v.name === voiceSelect.selectedOptions[0]?.dataset.name
-  );
-  if (selectedIndex < 0)
-    selectedIndex = voices.findIndex(v =>
-      v.lang.startsWith(isZh() ? 'zh' : 'en')
-    );
-  if (selectedIndex < 0)
-    selectedIndex = Math.max(
-      0,
-      voices.findIndex(v => v.default)
-    );
-  voiceSelect.innerHTML = '';
-  for (var i = 0; i < voices.length; i++) {
-    var option = document.createElement('option');
-    option.textContent = voices[i].name + ' (' + voices[i].lang + ')';
-
-    if (voices[i].default) {
-      option.textContent += ' -- DEFAULT';
-    }
-
-    option.setAttribute('data-lang', voices[i].lang);
-    option.setAttribute('data-name', voices[i].name);
-    voiceSelect.appendChild(option);
-  }
-  voiceSelect.selectedIndex = selectedIndex;
-}
-
-populateVoiceList();
-if (synth) {
-  speechSynthesis.onvoiceschanged = populateVoiceList;
-}
-
-pitch.onchange = function () {
-  pitchValue.textContent = pitch.value;
-};
-
-rate.onchange = function () {
-  rateValue.textContent = rate.value;
-};
-
 // ═══════════════════════════════════════════════════════════
 //                         (/^▽^)/
 //                      SPEECH SYNTHESIS!
 // ═══════════════════════════════════════════════════════════
 
-function easySpeak(val) {
+function easySpeak(val: string) {
   start(val, false);
 }
 
@@ -89,7 +31,7 @@ const punctuation = Object.fromEntries(
   ])
 );
 // character mode
-function charSpeak(val) {
+function charSpeak(val: string) {
   if (isZh())
     return Array.from(
       val,
@@ -285,7 +227,7 @@ function charSpeak(val) {
 }
 
 // code mode
-function codeSpeak(val) {
+function codeSpeak(val: string) {
   if (isZh())
     return Array.from(val, c =>
       c !== ' ' && punctuation[c] ? ' ' + punctuation[c] + ' ' : c
@@ -401,15 +343,15 @@ function codeSpeak(val) {
   return res;
 }
 
-let stopNotes;
-function start(value, music) {
+let stopNotes: (() => void) | null;
+function start(value: string, music: boolean) {
   doStop();
   const id = speechId;
-  state.musicToggle = music;
+  useSpeech.setState({ musicToggle: music });
   if (music && window.AudioContext) audioContext().resume();
   const stream = parts(value, music);
-  state.clickNumber = 1;
-  document.getElementById('play-pause').src = pauseIcon;
+  useSpeech.setState({ playing: true });
+  byId<HTMLImageElement>('play-pause').src = pauseIcon;
   function next() {
     if (id !== speechId) return;
     stopNotes = null;
@@ -419,13 +361,13 @@ function start(value, music) {
       return;
     }
     if (part.notes && window.AudioContext) {
-      stopNotes = chord(part.notes, Number(rate.value), next);
+      stopNotes = chord(part.notes, useSpeech.getState().rate, next);
       return;
     }
-    const text = music ? codeSpeak(part.text || 'symbol') : part.text;
+    const text = music ? codeSpeak(part.text || 'symbol') : (part.text ?? '');
     const fallback = () => {
       if (id === speechId) {
-        document.getElementById('speech-status').textContent = text;
+        byId('speech-status').textContent = text;
         doStop();
       }
     };
@@ -434,56 +376,60 @@ function start(value, music) {
       return;
     }
     const utterance = new SpeechSynthesisUtterance(text);
-    const voice = voices[voiceSelect.selectedIndex];
+    const voice = useSpeech.getState().voice;
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || (isZh() ? 'zh-CN' : 'en-US');
-    utterance.pitch = Number(pitch.value);
-    utterance.rate = Number(rate.value);
+    utterance.pitch = useSpeech.getState().pitch;
+    utterance.rate = useSpeech.getState().rate;
     utterance.onend = next;
     utterance.onerror = fallback;
     synth.speak(utterance);
   }
   next();
 }
-function musicSpeak(value) {
+function musicSpeak(value: string) {
   start(value, true);
 }
-function summary(line) {
+function summary(line?: number) {
   return overview(
-    state.myEditor.getModel(),
-    state.fileArray[state.findActiveEditor() - 1].fileName,
+    currentEditor().getModel()!,
+    activeFile().fileName,
     isZh(),
     line
   );
 }
 function speakDocument() {
   // console.log(myEditor);
-  if (state.modeController == 'easySpeak') {
-    easySpeak(state.myEditor.getValue());
-  } else if (state.modeController == 'charSpeak') {
-    easySpeak(charSpeak(state.myEditor.getValue()));
-  } else if (state.modeController == 'codeSpeak') {
-    easySpeak(codeSpeak(state.myEditor.getValue()));
-  } else if (state.modeController == 'overSpeak') {
+  if (useSpeech.getState().modeController == 'easySpeak') {
+    easySpeak(currentEditor().getValue());
+  } else if (useSpeech.getState().modeController == 'charSpeak') {
+    easySpeak(charSpeak(currentEditor().getValue()));
+  } else if (useSpeech.getState().modeController == 'codeSpeak') {
+    easySpeak(codeSpeak(currentEditor().getValue()));
+  } else if (useSpeech.getState().modeController == 'overSpeak') {
     easySpeak(summary());
-  } else if (state.modeController == 'musicSpeak') {
-    musicSpeak(state.myEditor.getValue());
+  } else if (useSpeech.getState().modeController == 'musicSpeak') {
+    musicSpeak(currentEditor().getValue());
   } else {
     console.log('Something wrong in speakDocument()');
   }
 }
 
-function speakByLine(line_number) {
-  if (state.modeController == 'easySpeak') {
-    easySpeak(state.myEditor.getModel().getLineContent(line_number));
-  } else if (state.modeController == 'charSpeak') {
-    easySpeak(charSpeak(state.myEditor.getModel().getLineContent(line_number)));
-  } else if (state.modeController == 'codeSpeak') {
-    easySpeak(codeSpeak(state.myEditor.getModel().getLineContent(line_number)));
-  } else if (state.modeController == 'overSpeak') {
+function speakByLine(line_number: number) {
+  if (useSpeech.getState().modeController == 'easySpeak') {
+    easySpeak(currentEditor().getModel()!.getLineContent(line_number));
+  } else if (useSpeech.getState().modeController == 'charSpeak') {
+    easySpeak(
+      charSpeak(currentEditor().getModel()!.getLineContent(line_number))
+    );
+  } else if (useSpeech.getState().modeController == 'codeSpeak') {
+    easySpeak(
+      codeSpeak(currentEditor().getModel()!.getLineContent(line_number))
+    );
+  } else if (useSpeech.getState().modeController == 'overSpeak') {
     easySpeak(summary(Number(line_number)));
-  } else if (state.modeController == 'musicSpeak') {
-    musicSpeak(state.myEditor.getModel().getLineContent(line_number));
+  } else if (useSpeech.getState().modeController == 'musicSpeak') {
+    musicSpeak(currentEditor().getModel()!.getLineContent(line_number));
   } else {
     console.log('Something wrong in speakByLine()');
   }
@@ -499,7 +445,7 @@ function speakByLineFunc() {
     if (
       Number.isInteger(n) &&
       n >= 1 &&
-      n <= state.myEditor.getModel().getLineCount()
+      n <= currentEditor().getModel()!.getLineCount()
     )
       speakByLine(n);
     else easySpeak(isZh() ? '行号超出范围' : 'Line out of range');
@@ -509,29 +455,29 @@ function speakByLineFunc() {
 function cursorPosition() {
   easySpeak(
     'Line number is ' +
-      state.myEditor.getPosition().lineNumber +
+      currentEditor().getPosition()!.lineNumber +
       'and column number is ' +
-      state.myEditor.getPosition().column
+      currentEditor().getPosition()!.column
   );
-  // alert('Line number: ' + editor.getPosition().lineNumber);
+  // alert('Line number: ' + editor.getPosition()!.lineNumber);
 }
 
 // cursor focus
-function cursorJumpToLine(line_number) {
-  state.myEditor.setSelection(
+function cursorJumpToLine(line_number: number) {
+  currentEditor().setSelection(
     new monaco.Selection(line_number, 1, line_number, 1)
   );
-  state.myEditor.focus();
+  currentEditor().focus();
 }
 
 function clickJumpToLine() {
   var lineNumber = prompt('Please input the line number:', '');
-  var lineNumber_int = parseInt(lineNumber, 10); // parseInt: string to int
+  var lineNumber_int = parseInt(lineNumber ?? '', 10); // parseInt: string to int
   if (lineNumber == null || lineNumber == '') {
     easySpeak("You didn't input anything");
   } else if (
     lineNumber_int < 1 ||
-    lineNumber_int > state.myEditor.getModel().getLineCount()
+    lineNumber_int > currentEditor().getModel()!.getLineCount()
   ) {
     easySpeak('Your input is out of range');
   } else {
@@ -544,14 +490,14 @@ function doPauseResume() {
   if (pauseResume == 'R') {
     synth?.pause();
     if (stopNotes) audioContext().suspend();
-    document.getElementById('play-pause').src = playIcon;
-    // document.getElementById('control-button').setAttribute("class", "play");
+    byId<HTMLImageElement>('play-pause').src = playIcon;
+    // byId('control-button').setAttribute("class", "play");
     pauseResume = 'P';
   } else if (pauseResume == 'P') {
     synth?.resume();
     if (stopNotes) audioContext().resume();
-    document.getElementById('play-pause').src = pauseIcon;
-    // document.getElementById('control-button').setAttribute("class", "pause");
+    byId<HTMLImageElement>('play-pause').src = pauseIcon;
+    // byId('control-button').setAttribute("class", "pause");
     pauseResume = 'R';
   } else {
     console.log('Unknown state...');
@@ -562,25 +508,25 @@ function doPauseResume() {
 function doStop() {
   pauseResume = 'R';
   speechId++; // 使当前 utterance 的 onend 失效，防止竞态
-  state.musicToggle = false;
+  useSpeech.setState({ musicToggle: false });
   stopNotes?.();
   stopNotes = null;
   synth?.cancel();
   if (synth?.paused) synth.resume();
-  state.clickNumber = 0;
-  document.getElementById('play-pause').src = playIcon;
+  useSpeech.setState({ playing: false });
+  byId<HTMLImageElement>('play-pause').src = playIcon;
   return false;
 }
 
 function play() {
-  if (state.clickNumber) {
+  if (useSpeech.getState().playing) {
     doPauseResume();
     return;
   }
-  const line = state.myEditor.getPosition().lineNumber;
+  const line = currentEditor().getPosition()!.lineNumber;
   if (
-    !state.myEditor.getModel().getLineContent(line).trim() &&
-    state.modeController !== 'overSpeak'
+    !currentEditor().getModel()!.getLineContent(line).trim() &&
+    useSpeech.getState().modeController !== 'overSpeak'
   ) {
     easySpeak(isZh() ? '空行' : 'This line is empty');
     return;
@@ -590,15 +536,17 @@ function play() {
 
 function backward() {
   doStop();
-  if (state.currentLineNumber <= 1) {
+  if (useEditor.getState().currentLineNumber <= 1) {
     easySpeak('This is the first line');
     // alert("This is the first line.");
     return -1;
   } else {
-    state.currentLineNumber--;
-    cursorJumpToLine(state.currentLineNumber);
+    useEditor.setState(s => ({ currentLineNumber: s.currentLineNumber - 1 }));
+    cursorJumpToLine(useEditor.getState().currentLineNumber);
   }
-  document.getElementById('showLineNumber').value = state.currentLineNumber;
+  byId<HTMLInputElement>('showLineNumber').value = String(
+    useEditor.getState().currentLineNumber
+  );
 }
 
 function forward() {
@@ -609,16 +557,18 @@ function forward() {
   // 在doStop里手动置零就可以了
   // 整了半天才想起来这个设定
   // 我还呆呆地去script.js里加了一句clickNumber = 0;
-  var maxLine = state.myEditor.getModel().getLineCount();
-  if (state.currentLineNumber >= maxLine) {
+  var maxLine = currentEditor().getModel()!.getLineCount();
+  if (useEditor.getState().currentLineNumber >= maxLine) {
     easySpeak('This is the last line');
     // alert("This is the last line.");
     return -1;
   } else {
-    state.currentLineNumber++;
-    cursorJumpToLine(state.currentLineNumber);
+    useEditor.setState(s => ({ currentLineNumber: s.currentLineNumber + 1 }));
+    cursorJumpToLine(useEditor.getState().currentLineNumber);
   }
-  document.getElementById('showLineNumber').value = state.currentLineNumber;
+  byId<HTMLInputElement>('showLineNumber').value = String(
+    useEditor.getState().currentLineNumber
+  );
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -640,7 +590,6 @@ export {
   doStop,
   play,
   backward,
-  forward,
+  forward
   // 纯函数也被 spotlight / linear-index 用
-  populateVoiceList
 };

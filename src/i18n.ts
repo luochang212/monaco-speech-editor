@@ -1,18 +1,17 @@
 // ── 国际化字典 ──
 // zh-cn.html 与 index.html 的文本差异
 
-const zh = {
+const zh: Record<string, string> = {
   'Editor size': '编辑器字号',
   Engine: '执行方式',
   'Run & output': '运行与输出',
   Runtime: '运行环境',
   Preview: '网页预览',
-  Logs: '日志',
+  Console: '控制台',
   Line: '跳到行',
   'Rename file': '重命名文件',
   Done: '完成',
-  'New window': '新窗口',
-  'New tab': '新标签页',
+
   Stop: '停止',
   Rate: '语速',
   Pitch: '音调',
@@ -26,7 +25,7 @@ const zh = {
   Explorer: '文件',
   Upload: '上传',
   'Feature List': '功能',
-  Setting: '设置',
+  Settings: '设置',
 
   // 导航按钮
   'File manager': '文件管理',
@@ -39,7 +38,6 @@ const zh = {
   Mode: '朗读模式',
   Accessibility: '辅助功能',
   Theme: '主题',
-  Console: '运行与输出',
 
   // 朗读按钮
   'Speak Document': '朗读全文',
@@ -92,7 +90,7 @@ const zh = {
 const lang =
   new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en';
 
-export function t(text) {
+export function t(text: string) {
   if (lang === 'zh' && zh[text]) {
     return zh[text];
   }

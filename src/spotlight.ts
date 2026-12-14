@@ -1,18 +1,25 @@
-import { state } from './state.js';
-import { easySpeak, doStop } from './speech.js';
-import { isZh, t } from './i18n.js';
+import { byId } from './dom.ts';
+import { useSpeech, switchIds } from './state.ts';
+import { easySpeak, doStop } from './speech.ts';
+import { isZh, t } from './i18n.ts';
 
-export function bindPicker(prefix, overlayId, title, labels, activate) {
-  const canvas = document.getElementById(prefix + '-canvas');
-  const trigger = document.getElementById(prefix + '-input');
-  const overlay = document.getElementById(overlayId);
-  const items = Array.from(canvas.children).slice(1, -1);
+export function bindPicker(
+  prefix: string,
+  overlayId: string,
+  title: string,
+  labels: () => string[],
+  activate: (index: number, close: () => void, display: () => void) => void
+) {
+  const canvas = byId(prefix + '-canvas');
+  const trigger = byId<HTMLInputElement>(prefix + '-input');
+  const overlay = byId(overlayId);
+  const items = Array.from(canvas.children).slice(1, -1) as HTMLElement[];
   canvas.tabIndex = -1;
   canvas.setAttribute('role', 'listbox');
   canvas.setAttribute('aria-label', title);
   trigger.setAttribute('aria-controls', canvas.id);
   let selected = 0,
-    previous;
+    previous: HTMLElement | null;
   function display() {
     const text = labels();
     items.forEach((item, i) => {
@@ -22,7 +29,7 @@ export function bindPicker(prefix, overlayId, title, labels, activate) {
     });
     canvas.setAttribute('aria-activedescendant', items[selected].id);
     canvas.scrollTop = items[selected].offsetTop - items[0].offsetTop;
-    if (!state.mute) easySpeak(text[selected]);
+    if (!useSpeech.getState().mute) easySpeak(text[selected]);
   }
   function close() {
     canvas.style.display = overlay.style.display = 'none';
@@ -36,7 +43,10 @@ export function bindPicker(prefix, overlayId, title, labels, activate) {
       close();
       return;
     }
-    previous = document.activeElement;
+    previous =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     selected = 0;
     canvas.style.display = overlay.style.display = 'block';
     display();
@@ -83,12 +93,13 @@ export function bindPicker(prefix, overlayId, title, labels, activate) {
   };
 }
 export function initSpotlight() {
-  const canvas = document.getElementById('spot-light-canvas');
-  const switches = state.SLNameArray.map(id => document.getElementById(id));
+  const canvas = byId('spot-light-canvas');
+  const switches = switchIds.map(id => byId<HTMLInputElement>(id));
   document
     .querySelectorAll('.navbar-toggle input[type=checkbox]')
     .forEach(input => {
-      const label = input.closest('.navbar-toggle').firstChild;
+      const label = input.closest('.navbar-toggle')?.firstChild;
+      if (!label?.textContent) return;
       label.textContent = t(label.textContent.trim());
       input.setAttribute('aria-label', label.textContent);
     });

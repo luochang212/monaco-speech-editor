@@ -1,25 +1,26 @@
-import { state } from './state.js';
-import { isZh } from './i18n.js';
-import { addFile } from './file-manager.js';
+import { byId } from './dom.ts';
+import { currentEditor, activeFile } from './state.ts';
+import { isZh } from './i18n.ts';
+import { addFile } from './file-manager.ts';
 
 export function initHistory() {
-  const trigger = document.getElementById('versions');
-  const dialog = document.getElementById('versions-dialog');
-  const list = document.getElementById('versions-list');
-  const status = document.getElementById('versions-status');
-  const save = document.getElementById('versions-save');
+  const trigger = byId<HTMLButtonElement>('versions');
+  const dialog = byId<HTMLDialogElement>('versions-dialog');
+  const list = byId('versions-list');
+  const status = byId('versions-status');
+  const save = byId<HTMLButtonElement>('versions-save');
   const zh = isZh();
   trigger.textContent = zh ? '本机版本记录' : 'Local versions';
   save.textContent = zh ? '保存当前版本' : 'Save version';
-  dialog.querySelector(':scope > button:last-of-type').textContent = zh
+  dialog.querySelector(':scope > button:last-of-type')!.textContent = zh
     ? '关闭'
     : 'Close';
   let request = 0;
-  async function load(write) {
+  async function load(write: boolean) {
     const sequence = ++request;
-    const file = state.fileArray[state.findActiveEditor() - 1];
+    const file = activeFile();
     const name = file.fileName;
-    const language = file.editor.getModel().getLanguageId();
+    const language = file.editor.getModel()!.getLanguageId();
     const key = JSON.stringify(['versions', name, language]);
     list.replaceChildren();
     status.textContent = zh ? '读取中…' : 'Loading…';
@@ -36,7 +37,7 @@ export function initHistory() {
         body: write ? file.editor.getValue() : undefined
       });
       if (!res.ok) throw Error();
-      const rows = await res.json();
+      const rows: { time: number; content: string }[] = await res.json();
       if (sequence !== request) return;
       status.textContent =
         name +
@@ -55,7 +56,7 @@ export function initHistory() {
         b.onclick = () => {
           dialog.close();
           addFile(row.content, language, name);
-          state.myEditor.focus();
+          currentEditor().focus();
         };
         list.append(b);
       }

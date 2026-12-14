@@ -1,3 +1,4 @@
+import react from '@vitejs/plugin-react';
 import { historyApi } from './history.mjs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -26,6 +27,7 @@ const monacoAliases = [
 
 export default defineConfig({
   plugins: [
+    react(),
     {
       name: 'history',
       configureServer: historyApi,

@@ -1,7 +1,7 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
-import { analyze } from './src/overview.js';
-import { parts } from './src/music.js';
+import { analyze } from './src/overview.ts';
+import { parts } from './src/music.ts';
 import AxeBuilder from '@axe-core/playwright';
 assert.deepEqual(
   [...parts('foo(x)tail', true)].map(x => x.text || x.notes),
@@ -35,8 +35,12 @@ try {
       setTimeout(() => u.onend?.(), 5);
     };
   });
-  await page.goto('http://localhost:4193/?lang=zh');
+  await page.goto('http://localhost:4193/?lang=zh', { timeout: 30000 });
   const click = id => page.locator('#' + id).click();
+  async function choose(selector, value) {
+    await page.click(selector);
+    await page.locator('.picker-item[data-value="' + value + '"]').click();
+  }
   const press = k => page.keyboard.press(k);
   await click('left-nav-button-1');
   await page.waitForTimeout(350);
@@ -54,6 +58,13 @@ try {
   for (let i = 0; i < 11; i++) await press('ArrowDown');
   await press('Enter');
   assert.ok(await page.locator('#overview-mode-input').isChecked());
+  assert.equal(
+    await page.getAttribute('#reading-mode', 'data-value'),
+    'overview'
+  );
+  await choose('#reading-mode', 'character');
+  assert.ok(await page.isChecked('#character-mode-input'));
+  await choose('#reading-mode', 'overview');
   await press('Control+Alt+d');
 
   assert.match(await page.evaluate(() => window.spoken.at(-1)), /函数/);
@@ -69,6 +80,10 @@ try {
     .locator('#logger')
     .filter({ hasText: 'Hi there' })
     .waitFor();
+  const preview = page.frameLocator('#result-iframe');
+  await preview.locator('button').click();
+  await preview.locator('#time').filter({ hasText: /\S/ }).waitFor();
+  await page.locator('#play').focus();
   await press('Control+Alt+e');
   await page.waitForFunction(() =>
     window.spoken.some(s => s.includes('What time'))
@@ -98,8 +113,27 @@ try {
   await page.locator('#editable-textarea').fill('example.html');
   await press('Enter');
   assert.equal(await page.locator('#current-name').innerText(), 'example.html');
+  assert.equal(
+    await page.locator('#my-file-list li.active input').inputValue(),
+    'example.html'
+  );
+  await click('hide-header');
+  await page.fill('#editable-textarea', 'discard.html');
+  await press('Escape');
+  assert.equal(await page.innerText('#current-name'), 'example.html');
   await click('file-manager-title');
   assert.equal(await page.locator('#file-manager').isVisible(), false);
+  await click('left-nav-button-4');
+  await page.locator('#rate').press('ArrowRight');
+  assert.equal(await page.inputValue('#rate'), '1.1');
+  await click('reset-voice');
+  assert.equal(await page.inputValue('#rate'), '1');
+  await click('preview-voice');
+  await page.waitForFunction(() =>
+    window.spoken.some(
+      text => text.includes('朗读声音') || text.includes('reading voice')
+    )
+  );
   await click('left-nav-button-2');
   await page.locator('#upload').setInputFiles({
     name: 'compute.js',
@@ -110,15 +144,130 @@ try {
     .locator('#current-name')
     .filter({ hasText: 'compute.js' })
     .waitFor();
-  await page.selectOption('#runtime', 'worker');
+  await choose('#runtime', 'worker');
+  assert.equal(
+    await page.getAttribute('#runtime-setting', 'data-value'),
+    'worker'
+  );
+  await choose('#runtime', 'auto');
   await click('console-button-run');
   await page
     .frameLocator('#log-iframe')
     .locator('#logger')
     .filter({ hasText: 'answer 42' })
     .waitFor();
+  await click('resize-output');
+  assert.equal(await page.isVisible('#console-result'), false);
+  await click('resize-output');
+  await click('clear-log');
+  assert.equal(
+    await page.frameLocator('#log-iframe').locator('#logger').textContent(),
+    ''
+  );
   await click('stop-run');
   assert.equal(await page.locator('#run-status').innerText(), '已停止');
+  // Reload immediately, before the delayed autosave would normally run.
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.type());
+    await dialog.accept();
+  });
+  const before = await page.locator('#my-file-list li').count();
+  await page.setInputFiles(
+    '#upload',
+    ['one.js', 'two.py'].map(name => ({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('hello')
+    }))
+  );
+  await page.locator('#current-name').filter({ hasText: 'two.py' }).waitFor();
+  const line = page.locator('.monaco-editor:visible .view-line').first();
+  await line.click({ position: { x: 8, y: 7 } });
+  await press('End');
+  await page.keyboard.type('saved');
+  await page.reload({ timeout: 30000 });
+  await page
+    .locator('#current-name')
+    .filter({ hasText: 'two.py' })
+    .waitFor({ timeout: 15000 });
+  assert.equal(
+    await page.getAttribute('.language-picker', 'data-value'),
+    'python'
+  );
+  assert.equal(await page.locator('#my-file-list li').count(), before + 2);
+  assert.equal(await line.innerText(), 'hellosaved');
+  assert.deepEqual(dialogs, []);
+  assert.deepEqual(errors, []);
+
+  const mobile = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true
+  });
+  mobile.setDefaultTimeout(6000);
+  mobile.on('pageerror', e => errors.push(e.message));
+  await mobile.goto('http://localhost:4193/', { timeout: 30000 });
+  await mobile.tap('#open-sidebar');
+  await mobile.tap('#left-nav-button-4');
+  assert.equal(await mobile.isVisible('#voice-controller'), true);
+  await mobile.keyboard.press('Escape');
+  assert.equal(
+    await mobile.evaluate(() => document.activeElement.id),
+    'open-sidebar'
+  );
+  await mobile.tap('#more-tools');
+  await mobile.tap('#reading-mode');
+  await mobile.locator('.picker-item[data-value="music"]').tap();
+  assert.equal(
+    await mobile.getAttribute('#reading-mode', 'data-value'),
+    'music'
+  );
+  await mobile.tap('#language');
+  await mobile.keyboard.press('Escape');
+  await mobile.locator('.picker-popup').waitFor({ state: 'hidden' });
+  await mobile.keyboard.press('Escape');
+  await mobile.locator('#toolbar-tools').waitFor({ state: 'hidden' });
+  await mobile.tap('#console-button-run');
+  await mobile.locator('#output-switch button').last().tap();
+  await mobile
+    .frameLocator('#log-iframe')
+    .locator('#logger')
+    .filter({ hasText: 'Hi there' })
+    .waitFor();
+  assert.equal(await mobile.isVisible('#console-result'), false);
+  await mobile.tap('#resize-output');
+  await mobile.locator('#output-switch button').first().tap();
+  await mobile.frameLocator('#result-iframe').locator('button').tap();
+  await mobile.tap('#resize-output');
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [740, 360],
+    [768, 1024],
+    [1024, 720]
+  ]) {
+    await mobile.setViewportSize({ width, height });
+    await mobile.waitForFunction(w => innerWidth === w, width);
+    assert.ok(
+      await mobile.locator('#toolbar').evaluate(el => el.clientHeight <= 64)
+    );
+    if (width <= 960)
+      assert.equal(await mobile.isVisible('#console-log'), false);
+    for (const id of ['toolbar', 'console-button-bar']) {
+      assert.ok(
+        await mobile
+          .locator('#' + id)
+          .evaluate(
+            el =>
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight + 1
+          ),
+        id + ' overflow at ' + width
+      );
+    }
+  }
+  await mobile.close();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

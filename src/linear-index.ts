@@ -1,6 +1,7 @@
-import { bindPicker } from './spotlight.js';
-import { isZh, t } from './i18n.js';
-import { backward, forward, play } from './speech.js';
+import { byId } from './dom.ts';
+import { bindPicker } from './spotlight.ts';
+import { isZh, t } from './i18n.ts';
+import { backward, forward, play } from './speech.ts';
 
 export function initLinearIndex() {
   const actions = [
@@ -43,7 +44,7 @@ export function initLinearIndex() {
       close();
       const action = actions[i];
       if (typeof action === 'function') action();
-      else document.getElementById(action).click();
+      else byId(action).click();
     }
   );
 }

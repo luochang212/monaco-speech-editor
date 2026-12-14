@@ -1,8 +1,10 @@
 import { parser as js } from '@lezer/javascript';
 import { parser as html } from '@lezer/html';
 const ts = js.configure({ dialect: 'ts' });
-const cache = new WeakMap();
-const controls = {
+type Summary = ReturnType<typeof analyze> & { version: number; lang: string };
+type Model = import('monaco-editor').editor.ITextModel;
+const cache = new WeakMap<Model, Summary>();
+const controls: Record<string, string[]> = {
   IfStatement: ['if', '条件判断'],
   ForStatement: ['for', '循环'],
   WhileStatement: ['while', '循环'],
@@ -11,18 +13,19 @@ const controls = {
   TryStatement: ['try', '异常处理'],
   CatchClause: ['catch', '捕获异常']
 };
-export function analyze(text, language) {
-  const scopes = [];
+export function analyze(text: string, language: string) {
+  const scopes: { from: number; to: number; name: string[] }[] = [];
   let functions = 0,
     variables = 0,
     elements = 0;
-  function scan(parser, source, offset = 0) {
+  function scan(parser: typeof js, source: string, offset = 0) {
     parser.parse(source).iterate({
       enter(cursor) {
         const node = cursor.node;
         const from = node.from + offset,
           to = node.to + offset;
-        const extract = n => (n ? source.slice(n.from, n.to) : '');
+        const extract = (n: { from: number; to: number } | null | undefined) =>
+          n ? source.slice(n.from, n.to) : '';
         let name;
         if (node.name === 'ScriptText') {
           scan(js, extract(node), from);
@@ -51,7 +54,7 @@ export function analyze(text, language) {
           name = ['function ' + (id || 'anonymous'), '函数 ' + (id || '匿名')];
         } else if (
           node.name === 'VariableDefinition' &&
-          node.parent.name === 'VariableDeclaration'
+          node.parent?.name === 'VariableDeclaration'
         )
           variables++;
         else name = controls[node.name];
@@ -63,7 +66,12 @@ export function analyze(text, language) {
   if (parser) scan(parser, text);
   return { functions, variables, elements, scopes, supported: !!parser };
 }
-export function overview(model, file, zh, line) {
+export function overview(
+  model: Model,
+  file: string,
+  zh: boolean,
+  line?: number
+) {
   const version = model.getVersionId(),
     lang = model.getLanguageId();
   let data = cache.get(model);

@@ -1,20 +1,21 @@
-import { isZh } from './i18n.js';
-import { state } from './state.js';
+import { byId } from './dom.ts';
+import { isZh } from './i18n.ts';
+import { useUI, currentEditor, activeFile } from './state.ts';
 
 function source() {
-  const text = state.myEditor.getValue();
-  return state.myEditor.getModel().getLanguageId() === 'javascript'
+  const text = currentEditor().getValue();
+  return currentEditor().getModel()!.getLanguageId() === 'javascript'
     ? '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>'
     : text;
 }
 
 // Keep the preview in an opaque origin. Read its rendered text only on request.
 function bridge() {
-  const send = (type, text) =>
+  const send = (type: string, text: string) =>
     window.parent.postMessage({ type, text: text.slice(0, 100000) }, '*');
-  for (const method of ['log', 'info', 'warn', 'error']) {
+  for (const method of ['log', 'info', 'warn', 'error'] as const) {
     const original = console[method].bind(console);
-    console[method] = (...args) => {
+    console[method] = (...args: unknown[]) => {
       original(...args);
       send(
         'log',
@@ -41,23 +42,24 @@ function bridge() {
       send('result', document.body?.innerText || '');
   });
 }
-let pending;
-export function readResult(callback) {
+let pending: ((text: string) => void) | null;
+export function readResult(callback: (text: string) => void) {
   if (
-    document.getElementById('console-bar').classList.contains('only-log') ||
-    !document.getElementById('result-iframe').srcdoc
+    useUI.getState().logOnly ||
+    !byId<HTMLIFrameElement>('result-iframe').srcdoc
   ) {
     callback('');
     return;
   }
   pending = callback;
-  document
-    .getElementById('result-iframe')
-    .contentWindow.postMessage('read', '*');
+  byId<HTMLIFrameElement>('result-iframe').contentWindow!.postMessage(
+    'read',
+    '*'
+  );
 }
 window.addEventListener('message', event => {
   if (
-    event.source !== document.getElementById('result-iframe').contentWindow ||
+    event.source !== byId<HTMLIFrameElement>('result-iframe').contentWindow ||
     typeof event.data?.text !== 'string'
   )
     return;
@@ -68,14 +70,19 @@ window.addEventListener('message', event => {
     callback(text);
   } else if (type === 'log') {
     const logger = getIframeDocument('log-iframe').getElementById('logger');
-    if (logger && logger.textContent.length < 100000)
-      logger.append(text.slice(0, 100000) + '\n');
+    if (logger) {
+      const remaining = 100000 - logger.textContent.length;
+      if (remaining > 0) logger.append((text + '\n').slice(0, remaining));
+    }
   }
 });
 
-function workerHost(code) {
-  const send = text =>
-    window.parent.postMessage({ type: 'log', text: String(text) }, '*');
+function workerHost(code: string) {
+  const send = (text: string) =>
+    window.parent.postMessage(
+      { type: 'log', text: String(text).slice(0, 100000) },
+      '*'
+    );
   const prelude = `
  for(const key of ['log','error','warn','info']){
  console[key]=(...values)=>postMessage(values.map(x=>{
@@ -90,49 +97,54 @@ function workerHost(code) {
   );
   const worker = new window.Worker(url);
   worker.onmessage = e => send(e.data);
-  worker.onerror = e => send(e.message);
+  worker.onerror = e =>
+    send(
+      e.message +
+        ' (line ' +
+        Math.max(1, e.lineno - prelude.split('\n').length + 1) +
+        ')'
+    );
   window.onpagehide = () => {
     worker.terminate();
     window.URL.revokeObjectURL(url);
   };
 }
-const el = id => document.getElementById(id);
-let timer;
+
+let timer: number;
 function stop() {
   window.clearTimeout(timer);
   pending = null;
-  const old = el('result-iframe');
-  const frame = old.cloneNode(false);
+  const old = byId<HTMLIFrameElement>('result-iframe');
+  const frame = old.cloneNode(false) as HTMLIFrameElement;
   frame.removeAttribute('srcdoc');
   old.replaceWith(frame);
-  el('stop-run').hidden = true;
-  el('run-status').textContent = isZh() ? '已停止' : 'Stopped';
+  byId<HTMLButtonElement>('stop-run').hidden = true;
+  byId('run-status').textContent = isZh() ? '已停止' : 'Stopped';
 }
 export function consoleInit() {
-  el('stop-run').onclick = stop;
+  byId<HTMLButtonElement>('stop-run').onclick = stop;
   const syncLog = () => {
     getIframeDocument('log-iframe').documentElement.style.colorScheme =
       document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   };
-  el('night-mode-input').addEventListener('click', syncLog);
-  el('log-iframe').onload = syncLog;
+  byId<HTMLInputElement>('night-mode-input').addEventListener('click', syncLog);
+  byId<HTMLIFrameElement>('log-iframe').onload = syncLog;
   syncLog();
 }
-function show(open) {
-  state.consoleToggle = open ? 's' : 'h';
+function show(open: boolean) {
+  useUI.setState({ outputOpen: open });
   document.body.classList.toggle('output-open', open);
-  el('open-console-input').checked = open;
-  el('console-button').setAttribute('aria-expanded', String(open));
 }
 export function hideConsole() {
-  show(state.consoleToggle !== 's');
+  show(!useUI.getState().outputOpen);
 }
 export function run() {
   show(true);
   stop();
-  const lang = state.myEditor.getModel().getLanguageId();
-  const selected = el('runtime').value;
-  const worker = selected === 'worker';
+  const lang = currentEditor().getModel()!.getLanguageId();
+  const runtime = useUI.getState().runtime;
+  const worker =
+    runtime === 'worker' || (runtime === 'auto' && lang === 'javascript');
   const doc = getIframeDocument('log-iframe');
   const logger = doc.createElement('pre');
   logger.id = 'logger';
@@ -140,35 +152,35 @@ export function run() {
     'white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 Menlo,Consolas,monospace;margin:8px';
   doc.body.replaceChildren(logger);
   const supported = lang === 'javascript' || (!worker && lang === 'html');
-  el('console-bar').classList.toggle('only-log', worker || !supported);
+  useUI.setState({ logOnly: worker || !supported });
   if (!supported) {
-    el('run-status').textContent = worker
+    byId('run-status').textContent = worker
       ? isZh()
         ? 'Worker 仅支持 JavaScript'
         : 'JavaScript only'
       : isZh()
         ? '仅支持 HTML 和 JavaScript'
         : 'HTML and JavaScript only';
-    logger.textContent = el('run-status').textContent;
+    logger.textContent = byId('run-status').textContent;
     return;
   }
-  const frame = el('result-iframe');
+  const frame = byId<HTMLIFrameElement>('result-iframe');
   frame.sandbox.add('allow-scripts');
-  el('stop-run').hidden = false;
-  const name = state.fileArray[state.findActiveEditor() - 1].fileName;
-  el('run-status').textContent =
+  byId<HTMLButtonElement>('stop-run').hidden = false;
+  const name = activeFile().fileName;
+  byId('run-status').textContent =
     name +
     ' · ' +
     (worker ? 'Worker' : lang === 'html' ? 'HTML' : 'JavaScript');
   if (worker) {
-    const code = JSON.stringify(state.myEditor.getValue()).replaceAll(
+    const code = JSON.stringify(currentEditor().getValue()).replaceAll(
       '<',
       '\\u003c'
     );
     frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:"><script>(${workerHost.toString()})(${code})</script>`;
     timer = window.setTimeout(() => {
       stop();
-      el('run-status').textContent = isZh()
+      byId('run-status').textContent = isZh()
         ? '已达到 10 秒时限'
         : '10 second limit';
     }, 10000);
@@ -183,27 +195,11 @@ export function run() {
     ')()</script>' +
     text.slice(doctype.length);
 }
-function openPreview(features) {
-  const win = window.open('', '_blank', features);
-  if (!win) return;
-  win.opener = null;
-  const frame = win.document.createElement('iframe');
-  frame.title = 'HTML preview';
-  frame.style.cssText =
-    'position:fixed;inset:0;border:0;width:100%;height:100%';
-  frame.sandbox.add('allow-scripts');
-  frame.srcdoc = source();
-  win.document.body.append(frame);
+export function clearLogs() {
+  getIframeDocument('log-iframe').getElementById('logger')?.replaceChildren();
 }
-export function openInNewWindow() {
-  openPreview('popup,width=780,height=400');
-}
-export function openInNewTab() {
-  openPreview();
-}
-
-export function getIframeDocument(iframe_id) {
-  var iframe = document.getElementById(iframe_id);
-  var doc = iframe.contentWindow.document;
+export function getIframeDocument(iframe_id: string) {
+  var iframe = byId<HTMLIFrameElement>(iframe_id);
+  var doc = iframe.contentWindow!.document;
   return doc;
 }

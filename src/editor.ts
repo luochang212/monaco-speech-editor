@@ -1,9 +1,15 @@
-import { state } from './state.js';
+import { phone } from './responsive.ts';
+import { byId } from './dom.ts';
+import {
+  useEditor,
+  useUI,
+  useSpeech,
+  currentEditor,
+  activeFile,
+  updateFile
+} from './state.ts';
 import * as monaco from 'monaco-editor';
-import { easySpeak, charSpeak } from './speech.js';
-
-// ── 语法高亮选择器 ──
-var languageSelect = document.querySelector('.language-picker');
+import { easySpeak, charSpeak } from './speech.ts';
 
 // ── Monaco 主题 ──
 monaco.editor.defineTheme('myTheme', {
@@ -54,13 +60,28 @@ var noCode = '';
 
 // ═══════════════════════════════════════════════════════════
 
-function newEditor(container_id, code, language) {
+function compactOptions(): monaco.editor.IEditorOptions {
+  return {
+    wordWrap: phone.matches ? 'on' : 'off',
+    lineNumbersMinChars: phone.matches ? 2 : 5,
+    lineDecorationsWidth: phone.matches ? 6 : 10,
+    folding: !phone.matches,
+    glyphMargin: !phone.matches,
+    scrollbar: { verticalScrollbarSize: phone.matches ? 6 : 14 }
+  };
+}
+phone.addEventListener('change', () => {
+  for (const { editor } of useEditor.getState().files)
+    editor.updateOptions(compactOptions());
+});
+function newEditor(container_id: string, code: string, language: string) {
   var model = monaco.editor.createModel(code, language);
-  const size = Number(document.getElementById('font-size-input').value);
-  var editor = monaco.editor.create(document.getElementById(container_id), {
+  const size = useUI.getState().fontSize;
+  var editor = monaco.editor.create(byId(container_id), {
     model: model,
     theme:
       document.documentElement.dataset.theme === 'dark' ? 'vs-dark' : 'myTheme',
+    ...compactOptions(),
     automaticLayout: true,
     fontSize: size,
     lineHeight: Math.round(size * 1.6),
@@ -76,149 +97,80 @@ function newEditor(container_id, code, language) {
   });
   editor.onDidFocusEditorText(() =>
     editor.updateOptions({
-      ariaLabel:
-        document.getElementById('editable-textarea').value +
-        ' · Monaco Speech Editor'
+      ariaLabel: activeFile().fileName + ' · Monaco Speech Editor'
     })
   );
-  state.editorArray.push(editor);
-  // console.log(editor.language);
   return editor;
 }
-
-// 语法高亮
-function syntaxHighlight(langName) {
-  var index = findActiveEditor();
-  monaco.editor.setModelLanguage(
-    monaco.editor.getModels()[index - 1],
-    langName
-  );
-  state.fileArray[index - 1].editorLanguage = langName;
-  // console.log(fileArray);
+export function syntaxHighlight(language: string) {
+  monaco.editor.setModelLanguage(currentEditor().getModel()!, language);
+  updateFile(useEditor.getState().activeId, { editorLanguage: language });
 }
-
-languageSelect.onchange = function () {
-  syntaxHighlight(languageSelect.value);
-  // document.getElementById('test').innerHTML = languageSelect.value;
-};
-
-// 光标位置追踪
 function updateLineColumnNumber() {
-  state.currentLineNumber = state.myEditor.getPosition().lineNumber;
-  state.currentColumnNumber = state.myEditor.getPosition().column;
+  const { lineNumber, column } = currentEditor().getPosition()!;
+  useEditor.setState({
+    currentLineNumber: lineNumber,
+    currentColumnNumber: column
+  });
 }
-
-function showLineColumn() {
-  document.getElementById('show-line-column').innerHTML =
-    document.documentElement.lang === 'zh-CN'
-      ? '第 ' +
-        state.currentLineNumber +
-        ' 行，第 ' +
-        state.currentColumnNumber +
-        ' 列'
-      : 'Ln ' + state.currentLineNumber + ', Col ' + state.currentColumnNumber;
-}
-
 function valueChangeWithCursor() {
-  var x = document.getElementById('showLineNumber');
-  x.value = state.currentLineNumber;
+  var x = byId<HTMLInputElement>('showLineNumber');
+  x.value = String(useEditor.getState().currentLineNumber);
 }
 
 function updateCursorPosition() {
   updateLineColumnNumber();
-  showLineColumn();
+
   valueChangeWithCursor();
 }
 
 // 激活编辑器（核心：切换文件标签）
-let cursorSubscription;
-function activeEditor(index) {
-  // 文件列表该文件背景高亮
-  // 将当前新增文件的文件列表的li的class设为active
-  // 用了此方法注意其他地方不宜再用li
-  var myList = document.getElementsByTagName('LI');
-  for (var i = 0; i < myList.length; i++) {
-    myList[i].className = myList[i].className.replace('active', '');
-  }
-  document
-    .getElementById('li-' + index.toString(10))
-    .classList.toggle('active');
-
+let cursorSubscription: monaco.IDisposable | undefined;
+function activeEditor(index: number) {
   // editor跳转
   // 被选中的文件的display设置为block，其他设为none
-  var allContainer = document.getElementsByClassName('container');
+  var allContainer = document.querySelectorAll<HTMLElement>('.container');
   for (var i = 0; i < allContainer.length; i++) {
     allContainer[i].style.display = 'none';
   }
   // 获取container序号(int)
-  document.getElementById('container-' + index.toString(10)).style.display =
-    'block';
+  byId('container-' + index.toString(10)).style.display = 'block';
 
   // 将读屏功能相关的函数绑定到该active的editor上
-  state.myEditor = state.fileArray[index - 1].editor;
+  useEditor.setState({ activeId: index });
 
   // 注册光标移动事件，每次移动触发更新
   var char;
   cursorSubscription?.dispose();
   updateCursorPosition();
-  cursorSubscription = state.myEditor.onDidChangeCursorPosition(() => {
+  cursorSubscription = currentEditor().onDidChangeCursorPosition(() => {
     // console.log(JSON.stringify(e));
     updateCursorPosition();
     // 输入文字时触发语音反馈 voice feedback，会念出刚刚输入的文字
-    if (state.voiceFbToggole === true && state.currentColumnNumber > 1) {
-      char = state.myEditor.getModel().getValueInRange({
-        startLineNumber: state.currentLineNumber,
-        startColumn: state.currentColumnNumber - 1,
+    if (
+      useSpeech.getState().voiceFeedback === true &&
+      useEditor.getState().currentColumnNumber > 1
+    ) {
+      char = currentEditor()
+        .getModel()!
+        .getValueInRange({
+          startLineNumber: useEditor.getState().currentLineNumber,
+          startColumn: useEditor.getState().currentColumnNumber - 1,
 
-        endLineNumber: state.currentLineNumber,
-        endColumn: state.currentColumnNumber
-      });
+          endLineNumber: useEditor.getState().currentLineNumber,
+          endColumn: useEditor.getState().currentColumnNumber
+        });
       easySpeak(charSpeak(char));
     }
   });
 
-  // 遍历所有文件，isActive设为false，然后把当前激活的editor的isActive设为true
-  for (var i = 0; i < state.fileArray.length; i++) {
-    state.fileArray[i].isActive = 'false';
-  }
-  state.fileArray[index - 1].isActive = 'true';
-
-  // 激活时题头要设为当前的文件名
-  document.getElementById('editable-textarea').value =
-    state.fileArray[index - 1].fileName;
-
-  // 激活时resize窗口大小
-  state.myEditor.layout();
-
-  // 激活时语法栏要设为当前model的语言
-  // 暂时没找到api
-  // languageSelect.value =
-  // 用取巧的办法实现
-  languageSelect.value = state.fileArray[index - 1].editorLanguage;
-  document.getElementById('current-name').textContent =
-    state.fileArray[index - 1].fileName;
+  currentEditor().layout();
 }
-
-function findActiveEditor() {
-  // 找到当前激活的编辑器序号
-  for (var i = 0; i < state.fileArray.length; i++) {
-    if (state.fileArray[i].isActive == 'true') {
-      var index = i + 1;
-      return index;
-    }
-  }
-  return -1;
-}
-
 export {
   newEditor,
-  syntaxHighlight,
   activeEditor,
-  findActiveEditor,
   updateCursorPosition,
-  showLineColumn,
   valueChangeWithCursor,
   htmlCode,
-  noCode,
-  languageSelect
+  noCode
 };

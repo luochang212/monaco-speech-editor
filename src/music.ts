@@ -1,5 +1,6 @@
 // Each pair keeps the original order of piano notes or drum hits.
-const score = {
+type Note = number | 'tom' | 'hat' | 'snare' | 'kick';
+const score: Record<string, Note[]> = {
   '(': [330, 370],
   ')': [392, 330],
   ';': ['tom'],
@@ -11,7 +12,7 @@ const score = {
   '{': ['kick', 'snare'],
   '}': ['snare', 'kick']
 };
-export function* parts(text, musical) {
+export function* parts(text: string, musical: boolean) {
   for (const match of text.matchAll(
     musical ? /[();"<>[\]{}]|[^();"<>[\]{}\r\n]{1,140}/gu : /[^\r\n]{1,140}/gu
   )) {
@@ -20,12 +21,12 @@ export function* parts(text, musical) {
     else if (value.trim()) yield { text: value };
   }
 }
-let context;
+let context: AudioContext;
 export function audioContext() {
   if (!context) context = new window.AudioContext();
   return context;
 }
-export function chord(notes, rate, done) {
+export function chord(notes: Note[], rate: number, done: () => void) {
   const ctx = audioContext();
   const sources = notes.map((note, i) => {
     const start = ctx.currentTime + (i * 0.19) / rate;
@@ -68,7 +69,7 @@ export function chord(notes, rate, done) {
     src.stop(start + duration);
     return src;
   });
-  sources.at(-1).onended = done;
+  sources.at(-1)!.onended = done;
   return () =>
     sources.forEach(s => {
       s.onended = null;
