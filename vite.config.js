@@ -1,3 +1,4 @@
+import { historyApi } from './history.mjs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
@@ -24,6 +25,13 @@ const monacoAliases = [
 }));
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'history',
+      configureServer: historyApi,
+      configurePreviewServer: historyApi
+    }
+  ],
   base: './',
   resolve: {
     alias: monacoAliases
