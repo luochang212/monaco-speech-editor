@@ -12,6 +12,12 @@ type Draft = {
   content: string;
   deleted: boolean;
 };
+const starter: Draft = {
+  name: 'reading-time.ts',
+  language: 'typescript',
+  content: demos['reading-time.ts'],
+  deleted: false
+};
 type Snapshot = { files: Draft[]; activeId: number };
 export const useSaveStatus = create(() => ({
   status: 'ready' as 'ready' | 'saved' | 'conflict' | 'error'
@@ -50,14 +56,9 @@ export function initWorkspace() {
         first.name === 'Untitled-1' &&
         first.language === 'html' &&
         first.content === legacyStarter &&
-        !data.files.some(f => f.name === 'reading-time.ts')
+        !data.files.some(f => f.name === starter.name)
       ) {
-        data.files[0] = {
-          name: 'reading-time.ts',
-          language: 'typescript',
-          content: demos['reading-time.ts'],
-          deleted: false
-        };
+        data.files[0] = starter;
         migrated = true;
       }
       for (const [i, file] of data.files.entries()) {
@@ -72,7 +73,7 @@ export function initWorkspace() {
     useSaveStatus.setState({ status: 'error' });
   }
   if (!useEditor.getState().files.length)
-    addFile(demos['reading-time.ts'], 'typescript', 'reading-time.ts');
+    addFile(starter.content, starter.language, starter.name);
   // A synchronous final write also covers reload during the debounce interval.
   function flush() {
     if (!dirty) return;

@@ -1,18 +1,14 @@
 import { byId } from './dom.ts';
 import { bindPicker } from './spotlight.ts';
 import { isZh, t } from './i18n.ts';
-import { backward, forward, play } from './speech.ts';
+import { backward, forward } from './speech.ts';
 
 export function initLinearIndex() {
   const actions = [
     'speak-document',
     'play',
-    () => {
-      if (forward() !== -1) play();
-    },
-    () => {
-      if (backward() !== -1) play();
-    },
+    forward,
+    backward,
     'speak-console-result',
     'speak-console-log',
     'stop-speaking',

@@ -4,7 +4,7 @@ import pauseIcon from '../images/pause-solid.svg';
 import { isZh } from './i18n.ts';
 import { overview } from './overview.ts';
 import { parts, chord, audioContext } from './music.ts';
-import { useEditor, useSpeech, currentEditor, activeFile } from './state.ts';
+import { useSpeech, currentEditor, activeFile } from './state.ts';
 import * as monaco from 'monaco-editor';
 
 // ── 语音合成全局（模块内） ──
@@ -403,41 +403,28 @@ function summary(line?: number) {
     line
   );
 }
-function speakDocument() {
-  // console.log(myEditor);
-  if (useSpeech.getState().modeController == 'easySpeak') {
-    easySpeak(currentEditor().getValue());
-  } else if (useSpeech.getState().modeController == 'charSpeak') {
-    easySpeak(charSpeak(currentEditor().getValue()));
-  } else if (useSpeech.getState().modeController == 'codeSpeak') {
-    easySpeak(codeSpeak(currentEditor().getValue()));
-  } else if (useSpeech.getState().modeController == 'overSpeak') {
-    easySpeak(summary());
-  } else if (useSpeech.getState().modeController == 'musicSpeak') {
-    musicSpeak(currentEditor().getValue());
-  } else {
-    console.log('Something wrong in speakDocument()');
+function speakText(text: string) {
+  switch (useSpeech.getState().modeController) {
+    case 'musicSpeak':
+      return musicSpeak(text);
+    case 'charSpeak':
+      return easySpeak(charSpeak(text));
+    case 'codeSpeak':
+      return easySpeak(codeSpeak(text));
+    default:
+      return easySpeak(text);
   }
 }
 
-function speakByLine(line_number: number) {
-  if (useSpeech.getState().modeController == 'easySpeak') {
-    easySpeak(currentEditor().getModel()!.getLineContent(line_number));
-  } else if (useSpeech.getState().modeController == 'charSpeak') {
-    easySpeak(
-      charSpeak(currentEditor().getModel()!.getLineContent(line_number))
-    );
-  } else if (useSpeech.getState().modeController == 'codeSpeak') {
-    easySpeak(
-      codeSpeak(currentEditor().getModel()!.getLineContent(line_number))
-    );
-  } else if (useSpeech.getState().modeController == 'overSpeak') {
-    easySpeak(summary(Number(line_number)));
-  } else if (useSpeech.getState().modeController == 'musicSpeak') {
-    musicSpeak(currentEditor().getModel()!.getLineContent(line_number));
-  } else {
-    console.log('Something wrong in speakByLine()');
-  }
+function speakDocument() {
+  if (useSpeech.getState().modeController === 'overSpeak') easySpeak(summary());
+  else speakText(currentEditor().getValue());
+}
+
+function speakByLine(line: number) {
+  if (useSpeech.getState().modeController === 'overSpeak')
+    easySpeak(summary(line));
+  else speakText(currentEditor().getModel()!.getLineContent(line));
 }
 
 function speakByLineFunc() {
@@ -530,16 +517,7 @@ function play() {
   const selection = editor.getSelection();
   const mode = useSpeech.getState().modeController;
   if (selection && !selection.isEmpty() && mode !== 'overSpeak') {
-    const text = editor.getModel()!.getValueInRange(selection);
-    if (mode === 'musicSpeak') musicSpeak(text);
-    else
-      easySpeak(
-        mode === 'charSpeak'
-          ? charSpeak(text)
-          : mode === 'codeSpeak'
-            ? codeSpeak(text)
-            : text
-      );
+    speakText(editor.getModel()!.getValueInRange(selection));
     return;
   }
   const line = editor.getPosition()!.lineNumber;
@@ -553,42 +531,25 @@ function play() {
   speakByLine(line);
 }
 
-function backward() {
+function readAdjacentLine(delta: -1 | 1) {
   doStop();
-  if (useEditor.getState().currentLineNumber <= 1) {
+  const editor = currentEditor();
+  const line = editor.getPosition()!.lineNumber + delta;
+  if (line < 1) {
     easySpeak(isZh() ? '已经是第一行' : 'This is the first line');
-    // alert("This is the first line.");
-    return -1;
-  } else {
-    useEditor.setState(s => ({ currentLineNumber: s.currentLineNumber - 1 }));
-    cursorJumpToLine(useEditor.getState().currentLineNumber);
+    return;
   }
-  byId<HTMLInputElement>('showLineNumber').value = String(
-    useEditor.getState().currentLineNumber
-  );
+  if (line > editor.getModel()!.getLineCount()) {
+    easySpeak(isZh() ? '已经是最后一行' : 'This is the last line');
+    return;
+  }
+  cursorJumpToLine(line);
+  byId<HTMLInputElement>('showLineNumber').value = String(line);
+  play();
 }
 
-function forward() {
-  doStop();
-  // 可恶，摩纳哥里的变量只能进不能出，我都忘了
-  // 摩纳哥的这个限制让这里出了奇怪的bug
-  // 啥bug呢？就是用快捷键换行的时候会迷之把play()当暂停使用，这是因为一个语音进程没有自然结束，clickNumber没有归零
-  // 在doStop里手动置零就可以了
-  // 整了半天才想起来这个设定
-  // 我还呆呆地去script.js里加了一句clickNumber = 0;
-  var maxLine = currentEditor().getModel()!.getLineCount();
-  if (useEditor.getState().currentLineNumber >= maxLine) {
-    easySpeak(isZh() ? '已经是最后一行' : 'This is the last line');
-    // alert("This is the last line.");
-    return -1;
-  } else {
-    useEditor.setState(s => ({ currentLineNumber: s.currentLineNumber + 1 }));
-    cursorJumpToLine(useEditor.getState().currentLineNumber);
-  }
-  byId<HTMLInputElement>('showLineNumber').value = String(
-    useEditor.getState().currentLineNumber
-  );
-}
+const backward = () => readAdjacentLine(-1);
+const forward = () => readAdjacentLine(1);
 
 // ═══════════════════════════════════════════════════════════
 //  集中导出所有被外部模块调用的函数

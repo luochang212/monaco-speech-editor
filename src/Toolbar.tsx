@@ -310,9 +310,7 @@ export function Toolbar() {
           id="backward"
           title={hint(zh ? '朗读上一行' : 'Read previous line', '↑')}
           aria-keyshortcuts="Control+Alt+ArrowUp"
-          onClick={() => {
-            if (backward() !== -1) play();
-          }}
+          onClick={backward}
         >
           <span>{zh ? '上一行' : 'Previous'}</span>
         </button>
@@ -320,9 +318,7 @@ export function Toolbar() {
           id="forward"
           title={hint(zh ? '朗读下一行' : 'Read next line', '↓')}
           aria-keyshortcuts="Control+Alt+ArrowDown"
-          onClick={() => {
-            if (forward() !== -1) play();
-          }}
+          onClick={forward}
         >
           <span>{zh ? '下一行' : 'Next'}</span>
         </button>

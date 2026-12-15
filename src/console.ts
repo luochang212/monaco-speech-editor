@@ -240,7 +240,9 @@ export async function run() {
     return;
   }
   const text = script
-    ? '<script>' + source.replace(/<\/script/gi, '<\\/script') + '</script>'
+    ? '<body><script>' +
+      source.replace(/<\/script/gi, '<\\/script') +
+      '</script>'
     : source;
   const doctype = text.match(/^\s*<!doctype[^>]*>/i)?.[0] || '';
   frame.srcdoc =

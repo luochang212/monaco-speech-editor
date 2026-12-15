@@ -92,6 +92,11 @@ try {
     await page.evaluate(() => document.activeElement.id),
     'console-button'
   );
+  await click('forward');
+  assert.match(await page.innerText('#show-line-column'), /第 2 行/);
+  await press('Control+Alt+ArrowUp');
+  assert.match(await page.innerText('#show-line-column'), /第 1 行/);
+  await press('Control+Alt+s');
   await press('Control+Alt+Equal');
   assert.equal(await page.innerText('#text-zoom span'), '18 px');
   assert.equal(
@@ -198,6 +203,11 @@ try {
     ['typed.ts', 'const answer: number = 42; console.log(answer)', '42'],
     ['another.ts', 'const answer: number = 73; console.log(answer)', '73'],
     ['missing.ts', 'console.log(answer)', 'TS2304'],
+    [
+      'dom.ts',
+      'const el: HTMLElement = document.body; console.log(el.tagName)',
+      'BODY'
+    ],
     ['invalid.ts', 'const bad: number = "wrong";', 'TS2322']
   ]) {
     await page.setInputFiles('#upload', {
@@ -206,6 +216,7 @@ try {
       buffer: Buffer.from(source)
     });
     await page.locator('#current-name').filter({ hasText: name }).waitFor();
+    if (name === 'dom.ts') await choose('#runtime', 'page');
     await click('console-button-run');
     const log = page.frameLocator('#log-iframe').locator('#logger');
     await log

@@ -59,11 +59,11 @@ export function initKeyboard() {
     } else if (e.ctrlKey && e.altKey && e.which == 38) {
       // 光标移动到下一行，并自动播放当前行
       // arrow up
-      if (backward() !== -1) play();
+      backward();
     } else if (e.ctrlKey && e.altKey && e.which == 40) {
       // 光标移动到上一行，并自动播放当前行
       // arrow down
-      if (forward() !== -1) play();
+      forward();
     } else if (e.ctrlKey && e.altKey && e.which == 65) {
       // 切换到chracter mode
       // a
