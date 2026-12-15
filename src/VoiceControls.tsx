@@ -41,6 +41,13 @@ function VoiceSlider({ name }: { name: 'rate' | 'pitch' }) {
 export function VoiceControls() {
   const zh = isZh();
   const voice = useSpeech(s => s.voice);
+  const [selection, setSelection] = useState(() => {
+    try {
+      return localStorage.getItem('monaco-speech:voice') || 'default';
+    } catch {
+      return 'default';
+    }
+  });
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
     const synth = window.speechSynthesis;
@@ -50,20 +57,14 @@ export function VoiceControls() {
         .getVoices()
         .sort((a, b) => a.name.localeCompare(b.name));
       setVoices(list);
-      const previous = useSpeech.getState().voice;
       useSpeech.setState({
-        voice:
-          list.find(v => v.voiceURI === previous?.voiceURI) ??
-          list.find(v => v.lang.startsWith(zh ? 'zh' : 'en')) ??
-          list.find(v => v.default) ??
-          list[0] ??
-          null
+        voice: list.find(v => v.voiceURI === selection) ?? null
       });
     };
     refresh();
     synth.addEventListener('voiceschanged', refresh);
     return () => synth.removeEventListener('voiceschanged', refresh);
-  }, [zh]);
+  }, [selection]);
   const reset = zh ? '重置语速和音调' : 'Reset rate and pitch';
   return (
     <div className="navbar" id="voice-controller">
@@ -72,20 +73,25 @@ export function VoiceControls() {
         className="voice-select"
         label={zh ? '语音' : 'Voice'}
         value={voice?.voiceURI || 'default'}
-        onChange={uri =>
-          useSpeech.setState({
-            voice: voices.find(v => v.voiceURI === uri) ?? null
-          })
-        }
-        options={
-          voices.length
-            ? voices.map(v => ({
-                value: v.voiceURI,
-                label: v.name,
-                detail: v.lang
-              }))
-            : [{ value: 'default', label: zh ? '系统默认' : 'System default' }]
-        }
+        onChange={uri => {
+          setSelection(uri);
+          try {
+            localStorage.setItem('monaco-speech:voice', uri);
+          } catch {
+            /* Keep the selection in memory when storage is unavailable. */
+          }
+        }}
+        options={[
+          {
+            value: 'default',
+            label: zh ? '自动（中英文）' : 'Auto (Chinese / English)'
+          },
+          ...voices.map(v => ({
+            value: v.voiceURI,
+            label: v.name,
+            detail: v.lang
+          }))
+        ]}
       />
       <VoiceSlider name="rate" />
       <VoiceSlider name="pitch" />

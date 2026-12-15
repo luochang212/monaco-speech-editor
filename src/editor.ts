@@ -28,6 +28,8 @@ monaco.editor.defineTheme('myTheme', {
     { token: 'delimiter.html', foreground: '414D61' },
     { token: 'attribute.name', foreground: 'A1172D' },
     { token: 'attribute.value', foreground: '123A98' },
+    { token: 'metatag.html', foreground: '454C62' },
+    { token: 'metatag.content.html', foreground: '414D61' },
     { token: 'metatag', foreground: '454C62' },
     { token: 'comment', foreground: '346333' }
   ],
@@ -38,35 +40,17 @@ monaco.editor.defineTheme('myTheme', {
 });
 monaco.editor.setTheme('myTheme');
 
-// ── 默认代码 ──
-var htmlCode =
-  '<!DOCTYPE html>\n<html>\n<head>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n<title>What time is it?<' +
-  '/title>\n<style type="text/css">\n	body {\n		font-family: "Source Han Sans", "San Francisco", "PingFang SC", "Hiragino Sans GB", "Droid Sans Fallback", "Microsoft YaHei", "sans-serif";\n		font-size: 14px;\n		color: #333;\n	}\n	p {\n		margin: 1em 0;\n	}\n	p:empty {\n		height: 1.5em;\n	}\n	main {\n		margin: 0 5em;\n		max-width: 48em;\n	}\n	h1 {\n		margin: 1em 0;\n		font-size: 24px;\n		font-weight: 300;\n	}\n	button {\n		background: #fff;\n		border: 1px solid #ccc;\n		border-radius: 2px;\n		line-height: 1;\n		padding: .5em;\n	}\n<' +
-  '/style>\n<' +
-  '/head>\n\n<body>\n<main>\n		\n	<h1>What time is it?<' +
-  '/h1>\n	<p>© 2019 Chang Luo<' +
-  '/p>\n	<hr>\n	\n	<p>Excuse me, what time is it now O_O ???<' +
-  '/p>\n	<br>\n	\n	<button type="button" onclick="document.getElementById(\'time\').innerHTML = Date()">\n		Click Me\n	<' +
-  '/button>\n\n	<p id="time"><' +
-  '/p>\n	\n<' +
-  '/main>' +
-  '\n<script' +
-  ">\n	console.log('Hi there! Welcome to Monaco Speech Editor.');\n	console.log('Monaco Speech Editor is an open source web application.');\n	console.log('The repo address is https://github.com/luochang212/monaco-speech-editor');\n	console.log(\"If you like this web application or think it's useful,\");\n	console.log('could you give me a star on GitHub (●°u°●)​ 」');\n<" +
-  '/script>' +
-  '\n<' +
-  '/body>\n<' +
-  '/html>';
 var noCode = '';
 
 // ═══════════════════════════════════════════════════════════
 
 function compactOptions(): monaco.editor.IEditorOptions {
   return {
-    wordWrap: phone.matches ? 'on' : 'off',
-    lineNumbersMinChars: phone.matches ? 2 : 5,
+    wordWrap: phone.matches || useUI.getState().fontSize >= 24 ? 'on' : 'off',
+    lineNumbersMinChars: 2,
     lineDecorationsWidth: phone.matches ? 6 : 10,
     folding: !phone.matches,
-    glyphMargin: !phone.matches,
+    glyphMargin: false,
     scrollbar: { verticalScrollbarSize: phone.matches ? 6 : 14 }
   };
 }
@@ -74,6 +58,38 @@ phone.addEventListener('change', () => {
   for (const { editor } of useEditor.getState().files)
     editor.updateOptions(compactOptions());
 });
+export const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64];
+export function resizeText(size: number) {
+  if (!sizes.includes(size)) return;
+  useUI.setState({ fontSize: size });
+  for (const { editor } of useEditor.getState().files) {
+    editor.updateOptions({
+      ...compactOptions(),
+      fontSize: size,
+      lineHeight: Math.round(size * 1.6)
+    });
+    editor.revealPositionInCenterIfOutsideViewport(editor.getPosition()!);
+  }
+  const log = document
+    .querySelector<HTMLIFrameElement>('#log-iframe')
+    ?.contentDocument?.getElementById('logger');
+  if (log) log.style.fontSize = size + 'px';
+  try {
+    localStorage.setItem('monaco-speech:size', String(size));
+  } catch {
+    /* Session only */
+  }
+}
+try {
+  const size = Number(localStorage.getItem('monaco-speech:size'));
+  if (sizes.includes(size)) useUI.setState({ fontSize: size });
+} catch {
+  /* Use default */
+}
+export function zoomText(delta: number) {
+  const index = sizes.indexOf(useUI.getState().fontSize);
+  resizeText(delta === 0 ? 16 : sizes[index + delta]);
+}
 function newEditor(container_id: string, code: string, language: string) {
   var model = monaco.editor.createModel(code, language);
   const size = useUI.getState().fontSize;
@@ -171,6 +187,5 @@ export {
   activeEditor,
   updateCursorPosition,
   valueChangeWithCursor,
-  htmlCode,
   noCode
 };

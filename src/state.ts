@@ -41,6 +41,7 @@ export const useSpeech = create(() => ({
   voiceCueToggle: false,
   mute: false,
   musicToggle: false,
+  paused: false,
   playing: false
 }));
 export const useUI = create(() => ({

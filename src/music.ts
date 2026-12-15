@@ -13,11 +13,32 @@ const score: Record<string, Note[]> = {
   '}': ['snare', 'kick']
 };
 export function* parts(text: string, musical: boolean) {
+  // Prefer a sentence or word boundary over cutting an identifier mid-word.
+  if (!musical) {
+    for (const line of text.split(/\r?\n|\r/u)) {
+      let rest = line.trim();
+      while (rest.length > 140) {
+        const sample = rest.slice(0, 140);
+        const boundary = Math.max(
+          sample.lastIndexOf('。'),
+          sample.lastIndexOf('！'),
+          sample.lastIndexOf('？'),
+          sample.lastIndexOf('. ')
+        );
+        let end = boundary >= 45 ? boundary + 1 : sample.lastIndexOf(' ');
+        if (end < 45) end = /[\uD800-\uDBFF]$/.test(sample) ? 139 : 140;
+        yield { text: rest.slice(0, end) };
+        rest = rest.slice(end).trimStart();
+      }
+      if (rest) yield { text: rest };
+    }
+    return;
+  }
   for (const match of text.matchAll(
-    musical ? /[();"<>[\]{}]|[^();"<>[\]{}\r\n]{1,140}/gu : /[^\r\n]{1,140}/gu
+    /[();"<>[\]{}]|[^();"<>[\]{}\r\n]{1,140}/gu
   )) {
     const value = match[0];
-    if (musical && score[value]) yield { notes: score[value] };
+    if (score[value]) yield { notes: score[value] };
     else if (value.trim()) yield { text: value };
   }
 }

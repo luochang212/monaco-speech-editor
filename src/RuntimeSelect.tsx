@@ -31,15 +31,15 @@ export function RuntimeDescription() {
     <p id="runtime-description">
       {runtime === 'auto'
         ? zh
-          ? 'HTML 在网页中预览，JavaScript 在独立线程中运行，限时 10 秒。需要 DOM 时请选择浏览器。'
-          : 'HTML opens in preview. JavaScript runs in a worker for up to 10 seconds. Choose Browser for DOM access.'
+          ? 'HTML 在网页中预览，JavaScript 和 TypeScript 在独立线程中运行，限时 10 秒。需要 DOM 时请选择浏览器。'
+          : 'HTML opens in preview. JavaScript and TypeScript run in a worker for up to 10 seconds. Choose Browser for DOM access.'
         : runtime === 'worker'
           ? zh
-            ? '在独立线程中运行 JavaScript，无网页 DOM，10 秒后自动停止。'
-            : 'Runs JavaScript without a DOM. Stops after 10 seconds.'
+            ? '在独立线程中运行 JavaScript 和 TypeScript，无网页 DOM，10 秒后自动停止。'
+            : 'Runs JavaScript or TypeScript without a DOM. Stops after 10 seconds.'
           : zh
-            ? '在隔离的网页中运行 HTML 或 JavaScript，可操作 DOM。'
-            : 'Runs HTML or JavaScript with a DOM in a sandboxed page.'}
+            ? '在隔离的网页中运行 HTML、JavaScript 或 TypeScript，可操作 DOM。'
+            : 'Runs HTML, JavaScript or TypeScript with a DOM in a sandboxed page.'}
     </p>
   );
 }

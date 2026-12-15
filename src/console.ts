@@ -1,13 +1,7 @@
+import { typescript } from 'monaco-editor';
 import { byId } from './dom.ts';
 import { isZh } from './i18n.ts';
 import { useUI, currentEditor, activeFile } from './state.ts';
-
-function source() {
-  const text = currentEditor().getValue();
-  return currentEditor().getModel()!.getLanguageId() === 'javascript'
-    ? '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>'
-    : text;
-}
 
 // Keep the preview in an opaque origin. Read its rendered text only on request.
 function bridge() {
@@ -122,6 +116,14 @@ function stop() {
   byId('run-status').textContent = isZh() ? '已停止' : 'Stopped';
 }
 export function consoleInit() {
+  // Give each buffer its own scope in Monaco's shared TypeScript program.
+  const defaults = typescript.typescriptDefaults;
+  const options = {
+    ...defaults.getCompilerOptions(),
+    module: typescript.ModuleKind.ESNext,
+    moduleDetection: 3 // ModuleDetectionKind.Force is absent from Monaco's typings.
+  };
+  defaults.setCompilerOptions(options);
   byId<HTMLButtonElement>('stop-run').onclick = stop;
   const syncLog = () => {
     getIframeDocument('log-iframe').documentElement.style.colorScheme =
@@ -138,29 +140,31 @@ function show(open: boolean) {
 export function hideConsole() {
   show(!useUI.getState().outputOpen);
 }
-export function run() {
+export async function run() {
   show(true);
   stop();
-  const lang = currentEditor().getModel()!.getLanguageId();
+  const model = currentEditor().getModel()!;
+  const lang = model.getLanguageId();
+  const script = lang === 'javascript' || lang === 'typescript';
   const runtime = useUI.getState().runtime;
-  const worker =
-    runtime === 'worker' || (runtime === 'auto' && lang === 'javascript');
+  const worker = runtime === 'worker' || (runtime === 'auto' && script);
   const doc = getIframeDocument('log-iframe');
   const logger = doc.createElement('pre');
   logger.id = 'logger';
   logger.style.cssText =
     'white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 Menlo,Consolas,monospace;margin:8px';
+  logger.style.fontSize = useUI.getState().fontSize + 'px';
   doc.body.replaceChildren(logger);
-  const supported = lang === 'javascript' || (!worker && lang === 'html');
+  const supported = script || (!worker && lang === 'html');
   useUI.setState({ logOnly: worker || !supported });
   if (!supported) {
     byId('run-status').textContent = worker
       ? isZh()
-        ? 'Worker 仅支持 JavaScript'
-        : 'JavaScript only'
+        ? 'Worker 仅支持 JavaScript 和 TypeScript'
+        : 'JavaScript / TypeScript only'
       : isZh()
-        ? '仅支持 HTML 和 JavaScript'
-        : 'HTML and JavaScript only';
+        ? '仅支持 HTML、JavaScript 和 TypeScript'
+        : 'HTML, JavaScript and TypeScript only';
     logger.textContent = byId('run-status').textContent;
     return;
   }
@@ -168,15 +172,64 @@ export function run() {
   frame.sandbox.add('allow-scripts');
   byId<HTMLButtonElement>('stop-run').hidden = false;
   const name = activeFile().fileName;
-  byId('run-status').textContent =
-    name +
-    ' · ' +
-    (worker ? 'Worker' : lang === 'html' ? 'HTML' : 'JavaScript');
+  const status = byId('run-status');
+  let source = model.getValue();
+  if (lang === 'typescript') {
+    status.textContent = isZh()
+      ? '正在编译 TypeScript'
+      : 'Compiling TypeScript';
+    const version = model.getVersionId();
+    try {
+      const getWorker = await typescript.getTypeScriptWorker();
+      const compiler = await getWorker(model.uri);
+      const file = model.uri.toString();
+      const [syntax, types, output] = await Promise.all([
+        compiler.getSyntacticDiagnostics(file),
+        compiler.getSemanticDiagnostics(file),
+        compiler.getEmitOutput(file)
+      ]);
+      if (!frame.isConnected) return;
+      if (
+        model !== currentEditor().getModel() ||
+        model.getVersionId() !== version ||
+        model.getLanguageId() !== lang
+      ) {
+        stop();
+        return;
+      }
+      const errors = [...syntax, ...types].filter(d => d.category === 1);
+      if (errors.length) {
+        throw new Error(
+          errors
+            .map(d => {
+              const pos = model.getPositionAt(d.start ?? 0);
+              const message =
+                typeof d.messageText === 'string'
+                  ? d.messageText
+                  : d.messageText.messageText;
+              return `(${pos.lineNumber},${pos.column}) TS${d.code}: ${message}`;
+            })
+            .join('\n')
+        );
+      }
+      const js = output.outputFiles.find(f => f.name.endsWith('.js'));
+      if (!js)
+        throw new Error(isZh() ? '未生成 JavaScript' : 'No JavaScript emitted');
+      // Both runtimes execute classic scripts. Remove the emitted scope marker.
+      source = js.text.replace(/(?:^|\n)export \{\};\s*$/, '');
+    } catch (error) {
+      if (!frame.isConnected) return;
+      stop();
+      useUI.setState({ logOnly: true });
+      status.textContent = isZh() ? '编译失败' : 'Compilation failed';
+      logger.textContent = String(error);
+      return;
+    }
+  }
+  status.textContent =
+    name + ' · ' + (worker ? 'Worker' : lang === 'html' ? 'HTML' : 'Browser');
   if (worker) {
-    const code = JSON.stringify(currentEditor().getValue()).replaceAll(
-      '<',
-      '\\u003c'
-    );
+    const code = JSON.stringify(source).replaceAll('<', '\\u003c');
     frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:"><script>(${workerHost.toString()})(${code})</script>`;
     timer = window.setTimeout(() => {
       stop();
@@ -186,7 +239,9 @@ export function run() {
     }, 10000);
     return;
   }
-  const text = source();
+  const text = script
+    ? '<script>' + source.replace(/<\/script/gi, '<\\/script') + '</script>'
+    : source;
   const doctype = text.match(/^\s*<!doctype[^>]*>/i)?.[0] || '';
   frame.srcdoc =
     doctype +

@@ -71,24 +71,37 @@ try {
   await press('Control+Alt+m');
   await click('play');
   await page.waitForFunction(() =>
-    window.spoken.some(s => s.includes('DOCTYPE'))
+    window.spoken.some(s => s.includes('function'))
   );
   await press('Control+Alt+s');
   await press('Control+Alt+r');
   await page
     .frameLocator('#log-iframe')
     .locator('#logger')
-    .filter({ hasText: 'Hi there' })
-    .waitFor();
-  const preview = page.frameLocator('#result-iframe');
-  await preview.locator('button').click();
-  await preview.locator('#time').filter({ hasText: /\S/ }).waitFor();
-  await page.locator('#play').focus();
-  await press('Control+Alt+e');
-  await page.waitForFunction(() =>
-    window.spoken.some(s => s.includes('What time'))
-  );
+    .filter({ hasText: '200 words per minute: 6 minutes' })
+    .waitFor({ timeout: 15000 });
   await press('Control+Alt+b');
+  await click('console-button');
+  await click('resize-output');
+  await click('close-output');
+  assert.equal(
+    await page.getAttribute('#console-button', 'aria-expanded'),
+    'false'
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    'console-button'
+  );
+  await press('Control+Alt+Equal');
+  assert.equal(await page.innerText('#text-zoom span'), '18 px');
+  assert.equal(
+    await page
+      .frameLocator('#log-iframe')
+      .locator('#logger')
+      .evaluate(el => el.style.fontSize),
+    '18px'
+  );
+  await press('Control+Alt+0');
   await click('versions');
   await click('versions-save');
   await page.locator('#versions-list button').first().click();
@@ -104,6 +117,21 @@ try {
     () => document.querySelectorAll('#my-file-list li').length > 2
   );
 
+  await press('Control+Alt+r');
+  const preview = page.frameLocator('#result-iframe');
+  await page
+    .frameLocator('#log-iframe')
+    .locator('#logger')
+    .filter({ hasText: 'Counter ready' })
+    .waitFor();
+  await preview.locator('button').click();
+  await preview.locator('#count').filter({ hasText: '1' }).waitFor();
+  await page.locator('#play').focus();
+  await press('Control+Alt+e');
+  await page.waitForFunction(() =>
+    window.spoken.some(s => s.includes('Counter'))
+  );
+  await press('Control+Alt+b');
   const result = await new AxeBuilder({ page }).analyze();
   assert.deepEqual(
     result.violations.map(x => [x.id, x.nodes[0].target]),
@@ -166,6 +194,28 @@ try {
   );
   await click('stop-run');
   assert.equal(await page.locator('#run-status').innerText(), '已停止');
+  for (const [name, source, expected] of [
+    ['typed.ts', 'const answer: number = 42; console.log(answer)', '42'],
+    ['another.ts', 'const answer: number = 73; console.log(answer)', '73'],
+    ['missing.ts', 'console.log(answer)', 'TS2304'],
+    ['invalid.ts', 'const bad: number = "wrong";', 'TS2322']
+  ]) {
+    await page.setInputFiles('#upload', {
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(source)
+    });
+    await page.locator('#current-name').filter({ hasText: name }).waitFor();
+    await click('console-button-run');
+    const log = page.frameLocator('#log-iframe').locator('#logger');
+    await log
+      .filter({ hasText: expected })
+      .waitFor({ timeout: 15000 })
+      .catch(async e => {
+        console.error(await log.textContent());
+        throw e;
+      });
+  }
   // Reload immediately, before the delayed autosave would normally run.
   const dialogs = [];
   page.on('dialog', async dialog => {
@@ -207,7 +257,7 @@ try {
   });
   mobile.setDefaultTimeout(6000);
   mobile.on('pageerror', e => errors.push(e.message));
-  await mobile.goto('http://localhost:4193/', { timeout: 30000 });
+  await mobile.goto('http://localhost:4193/#load-demo', { timeout: 30000 });
   await mobile.tap('#open-sidebar');
   await mobile.tap('#left-nav-button-4');
   assert.equal(await mobile.isVisible('#voice-controller'), true);
@@ -233,7 +283,7 @@ try {
   await mobile
     .frameLocator('#log-iframe')
     .locator('#logger')
-    .filter({ hasText: 'Hi there' })
+    .filter({ hasText: 'Counter ready' })
     .waitFor();
   assert.equal(await mobile.isVisible('#console-result'), false);
   await mobile.tap('#resize-output');

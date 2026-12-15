@@ -2,7 +2,7 @@ import { byId } from './dom.ts';
 import {
   createElement,
   ChevronDown,
-  ChevronUp,
+  Pencil,
   FileCode2,
   Plus,
   SkipBack,
@@ -43,13 +43,13 @@ export function initChrome() {
     mark: AudioLines,
     'hide-header': FileCode2,
     'console-button-run': SquareTerminal,
-    'console-button': ChevronUp,
+
     backward: SkipBack,
     forward: SkipForward,
     versions: History
   }))
     icon(byId(id), glyph);
-  icon(byId<HTMLButtonElement>('hide-header'), ChevronDown, true);
+  icon(byId<HTMLButtonElement>('hide-header'), Pencil, true);
   byId<HTMLButtonElement>('title-button-add').replaceChildren();
   icon(byId<HTMLButtonElement>('title-button-add'), Plus);
   document.querySelectorAll<HTMLElement>('.nav-title').forEach(button => {
@@ -225,7 +225,11 @@ export function initVoiceCue() {
     'mouseover',
     function () {
       if (useSpeech.getState().voiceCueToggle == true) {
-        easySpeak('file name text area, double click to modify the file name');
+        easySpeak(
+          isZh()
+            ? '输入文件名，回车保存，退出键取消'
+            : 'Enter to save the file name, Escape to cancel'
+        );
       }
     }
   );
@@ -238,7 +242,6 @@ export function initVoiceCue() {
 export function initSidebarNav() {
   document.documentElement.lang = isZh() ? 'zh-CN' : 'en';
   for (const [selector, en, zh] of [
-    ['#play', 'Play or pause', '播放或暂停'],
     ['#backward', 'Previous line', '上一行'],
     ['#forward', 'Next line', '下一行'],
     ['#title-button-add', 'New file', '新建文件'],

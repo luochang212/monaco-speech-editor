@@ -88,11 +88,10 @@ byId<HTMLButtonElement>('speak-console-log').addEventListener(
   function () {
     var doc = getIframeDocument('log-iframe');
     var logger = doc.getElementById('logger');
-    if (logger == null) {
-      easySpeak('console log is empty');
-    } else {
-      easySpeak(logger.innerText);
-    }
+    easySpeak(
+      logger?.textContent?.trim() ||
+        (isZh() ? '暂无日志' : 'Console log is empty')
+    );
   }
 );
 // ── 初始化子模块（事件监听器） ──

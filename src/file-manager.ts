@@ -1,5 +1,5 @@
 import { byId } from './dom.ts';
-import demoUrl from '../data/code.json?url';
+import demos from '../data/code.json';
 import { isZh } from './i18n.ts';
 import { useEditor, currentEditor, updateFile } from './state.ts';
 import { newEditor, activeEditor } from './editor.ts';
@@ -129,29 +129,22 @@ function findDeletedFiles() {
   dialog.showModal();
 }
 
-// load demo
-// 从json加载示例代码
 function loadDemo() {
-  fetch(demoUrl)
-    .then(function (res) {
-      return res.json();
-    })
-    .then(function (data) {
-      Object.keys(data).forEach(function (key) {
-        var val = data[key];
-        var ext = key.toString().split('.').pop()!;
-        var type: string | null;
-
-        // 用于自动跳转语法高亮
-        type = langFromExt(ext);
-
-        if (type != null) {
-          addFile(val, type, key);
-        } else {
-          addFile(val, 'html', key);
-        }
-      });
-    });
+  for (const [name, code] of Object.entries(demos)) {
+    if (
+      useEditor
+        .getState()
+        .files.some(
+          file =>
+            !file.deleted &&
+            file.fileName === name &&
+            file.editor.getValue() === code
+        )
+    ) {
+      continue;
+    }
+    addFile(code, langFromExt(name.split('.').pop()!) ?? 'plaintext', name);
+  }
 }
 
 export { addFile, download, findDeletedFiles, loadDemo };

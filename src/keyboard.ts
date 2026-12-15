@@ -1,3 +1,4 @@
+import { zoomText } from './editor.ts';
 import { byId } from './dom.ts';
 import { useEditor, useSpeech, currentEditor } from './state.ts';
 import * as monaco from 'monaco-editor';
@@ -17,6 +18,16 @@ export function initKeyboard() {
   document.addEventListener(
     'keydown',
     e => {
+      if (
+        e.ctrlKey &&
+        e.altKey &&
+        ['Equal', 'Minus', 'Digit0'].includes(e.code)
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        zoomText(e.code === 'Equal' ? 1 : e.code === 'Minus' ? -1 : 0);
+        return;
+      }
       if (
         e.ctrlKey &&
         e.altKey &&

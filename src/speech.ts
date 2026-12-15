@@ -11,7 +11,6 @@ import * as monaco from 'monaco-editor';
 
 var synth = window.speechSynthesis;
 
-var pauseResume = 'R';
 var speechId = 0;
 // ═══════════════════════════════════════════════════════════
 //                         (/^▽^)/
@@ -376,9 +375,15 @@ function start(value: string, music: boolean) {
       return;
     }
     const utterance = new SpeechSynthesisUtterance(text);
-    const voice = useSpeech.getState().voice;
+    const chinese =
+      /\p{Script=Han}/u.test(text) || (!/[a-z]/i.test(text) && isZh());
+    const lang = chinese ? 'zh-CN' : 'en-US';
+    const preferred = chinese ? /婷婷|ting[ -]?ting/i : /samantha/i;
+    const voice =
+      useSpeech.getState().voice ??
+      synth.getVoices().find(v => v.lang === lang && preferred.test(v.name));
     if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang || (isZh() ? 'zh-CN' : 'en-US');
+    utterance.lang = voice?.lang || lang;
     utterance.pitch = useSpeech.getState().pitch;
     utterance.rate = useSpeech.getState().rate;
     utterance.onend = next;
@@ -487,26 +492,24 @@ function clickJumpToLine() {
 
 // 因为变量pauseResume无法传出，故把doPauseResume函数从script.js迁来这儿
 function doPauseResume() {
-  if (pauseResume == 'R') {
+  if (!useSpeech.getState().paused) {
     synth?.pause();
     if (stopNotes) audioContext().suspend();
     byId<HTMLImageElement>('play-pause').src = playIcon;
     // byId('control-button').setAttribute("class", "play");
-    pauseResume = 'P';
-  } else if (pauseResume == 'P') {
+    useSpeech.setState({ paused: true });
+  } else {
     synth?.resume();
     if (stopNotes) audioContext().resume();
     byId<HTMLImageElement>('play-pause').src = pauseIcon;
     // byId('control-button').setAttribute("class", "pause");
-    pauseResume = 'R';
-  } else {
-    console.log('Unknown state...');
+    useSpeech.setState({ paused: false });
   }
   return false;
 }
 
 function doStop() {
-  pauseResume = 'R';
+  useSpeech.setState({ paused: false });
   speechId++; // 使当前 utterance 的 onend 失效，防止竞态
   useSpeech.setState({ musicToggle: false });
   stopNotes?.();
@@ -523,7 +526,23 @@ function play() {
     doPauseResume();
     return;
   }
-  const line = currentEditor().getPosition()!.lineNumber;
+  const editor = currentEditor();
+  const selection = editor.getSelection();
+  const mode = useSpeech.getState().modeController;
+  if (selection && !selection.isEmpty() && mode !== 'overSpeak') {
+    const text = editor.getModel()!.getValueInRange(selection);
+    if (mode === 'musicSpeak') musicSpeak(text);
+    else
+      easySpeak(
+        mode === 'charSpeak'
+          ? charSpeak(text)
+          : mode === 'codeSpeak'
+            ? codeSpeak(text)
+            : text
+      );
+    return;
+  }
+  const line = editor.getPosition()!.lineNumber;
   if (
     !currentEditor().getModel()!.getLineContent(line).trim() &&
     useSpeech.getState().modeController !== 'overSpeak'
@@ -537,7 +556,7 @@ function play() {
 function backward() {
   doStop();
   if (useEditor.getState().currentLineNumber <= 1) {
-    easySpeak('This is the first line');
+    easySpeak(isZh() ? '已经是第一行' : 'This is the first line');
     // alert("This is the first line.");
     return -1;
   } else {
@@ -559,7 +578,7 @@ function forward() {
   // 我还呆呆地去script.js里加了一句clickNumber = 0;
   var maxLine = currentEditor().getModel()!.getLineCount();
   if (useEditor.getState().currentLineNumber >= maxLine) {
-    easySpeak('This is the last line');
+    easySpeak(isZh() ? '已经是最后一行' : 'This is the last line');
     // alert("This is the last line.");
     return -1;
   } else {

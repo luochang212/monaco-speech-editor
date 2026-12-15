@@ -2,6 +2,8 @@ import { Picker } from './Picker.tsx';
 import { useEditor, useSpeech, updateFile, useUI } from './state.ts';
 import {
   Menu,
+  BookOpen,
+  Check,
   SlidersHorizontal,
   AudioLines,
   CodeXml,
@@ -11,7 +13,7 @@ import {
 } from 'lucide-react';
 import { isZh } from './i18n.ts';
 import { syntaxHighlight } from './editor.ts';
-import { backward, play, forward } from './speech.ts';
+import { backward, play, forward, speakDocument } from './speech.ts';
 import { run } from './console.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import playIcon from '../images/play-solid.svg';
@@ -146,11 +148,55 @@ export function Toolbar() {
     }
   }, [renaming]);
   function finish(commit: boolean) {
-    if (commit && draft && file)
-      updateFile(Number(file.fileId), { fileName: draft });
+    if (commit && draft?.trim() && file)
+      updateFile(Number(file.fileId), { fileName: draft.trim() });
     setDraft(null);
   }
+  const playing = useSpeech(s => s.playing);
+  const paused = useSpeech(s => s.paused);
   const mode = useSpeech(s => s.modeController);
+  const [selected, setSelected] = useState(false);
+  useEffect(() => {
+    if (!file) return;
+    const sync = () =>
+      setSelected(file.editor.getSelection()?.isEmpty() === false);
+    sync();
+    const subscription = file.editor.onDidChangeCursorSelection(sync);
+    return () => subscription.dispose();
+  }, [file?.editor]);
+  const overview = mode === 'overSpeak';
+  const playLabel = playing
+    ? paused
+      ? zh
+        ? '继续朗读'
+        : 'Resume reading'
+      : zh
+        ? '暂停朗读'
+        : 'Pause reading'
+    : overview
+      ? zh
+        ? '朗读当前行概览'
+        : 'Read line overview'
+      : selected
+        ? zh
+          ? '朗读选区'
+          : 'Read selection'
+        : zh
+          ? '朗读当前行'
+          : 'Read current line';
+  const documentLabel = overview
+    ? zh
+      ? '朗读全文概览'
+      : 'Read document overview'
+    : zh
+      ? '朗读全文'
+      : 'Read document';
+  const hint = (label: string, key: string) =>
+    label +
+    '  ·  Ctrl+' +
+    (/Mac/.test(navigator.platform) ? 'Option' : 'Alt') +
+    '+' +
+    key;
   return (
     <div id="toolbar" role="region" aria-label="Toolbar">
       <button
@@ -171,11 +217,11 @@ export function Toolbar() {
       >
         <button
           id="hide-header"
+          hidden={renaming}
+          title={zh ? '重命名文件' : 'Rename file'}
           ref={trigger}
-          onClick={() => (renaming ? finish(true) : setDraft(file.fileName))}
+          onClick={() => setDraft(file.fileName)}
           aria-labelledby="current-name rename-label"
-          aria-controls="header"
-          aria-expanded={renaming}
         >
           <span id="current-name">{file?.fileName ?? 'Untitled-1'}</span>
         </button>
@@ -189,11 +235,11 @@ export function Toolbar() {
             ) {
               e.preventDefault();
               finish(e.key === 'Enter');
-              trigger.current?.focus();
+              requestAnimationFrame(() => trigger.current?.focus());
             }
           }}
         >
-          <label id="rename-label" htmlFor="editable-textarea">
+          <label hidden id="rename-label" htmlFor="editable-textarea">
             Rename file
           </label>
           <input
@@ -204,17 +250,37 @@ export function Toolbar() {
           />
           <button
             id="rename-done"
+            disabled={!draft?.trim()}
+            title={zh ? '保存文件名' : 'Save file name'}
+            aria-label={zh ? '保存文件名' : 'Save file name'}
             onClick={() => {
               finish(true);
-              trigger.current?.focus();
+              requestAnimationFrame(() => trigger.current?.focus());
             }}
           >
-            Done
+            <Check aria-hidden />
           </button>
         </div>
       </div>
-      <button id="play" onClick={play}>
+      <button
+        title={hint(playLabel, playing ? 'P' : 'Enter')}
+        aria-keyshortcuts="Control+Alt+Enter Control+Alt+P"
+        aria-label={playLabel}
+        id="play"
+        onClick={play}
+      >
         <img id="play-pause" src={playIcon} alt="" />
+        <span className="reading-label">{playLabel}</span>
+      </button>
+      <button
+        id="read-document"
+        title={hint(documentLabel, 'D')}
+        aria-label={documentLabel}
+        aria-keyshortcuts="Control+Alt+D"
+        onClick={speakDocument}
+      >
+        <BookOpen aria-hidden />
+        <span className="reading-label">{documentLabel}</span>
       </button>
       <button
         ref={moreButton}
@@ -240,10 +306,24 @@ export function Toolbar() {
           value={file?.editorLanguage ?? 'html'}
           onChange={syntaxHighlight}
         />
-        <button id="backward" onClick={backward}>
+        <button
+          id="backward"
+          title={hint(zh ? '朗读上一行' : 'Read previous line', '↑')}
+          aria-keyshortcuts="Control+Alt+ArrowUp"
+          onClick={() => {
+            if (backward() !== -1) play();
+          }}
+        >
           <span>{zh ? '上一行' : 'Previous'}</span>
         </button>
-        <button id="forward" onClick={forward}>
+        <button
+          id="forward"
+          title={hint(zh ? '朗读下一行' : 'Read next line', '↓')}
+          aria-keyshortcuts="Control+Alt+ArrowDown"
+          onClick={() => {
+            if (forward() !== -1) play();
+          }}
+        >
           <span>{zh ? '下一行' : 'Next'}</span>
         </button>
         <label className="tool-caption" htmlFor="reading-mode">
@@ -282,15 +362,21 @@ export function Toolbar() {
         <span id="line-number">
           <label htmlFor="showLineNumber">Line</label>
           <input
-            type="number"
+            type="text"
             inputMode="numeric"
-            min="1"
             id="showLineNumber"
+            title={hint(zh ? '跳到行' : 'Jump to line', 'J')}
+            aria-keyshortcuts="Control+Alt+J"
             defaultValue="1"
           />
         </span>
       </div>
-      <button id="console-button-run" onClick={run}>
+      <button
+        id="console-button-run"
+        title={hint(zh ? '运行代码' : 'Run code', 'R')}
+        aria-keyshortcuts="Control+Alt+R"
+        onClick={run}
+      >
         Run
       </button>
     </div>

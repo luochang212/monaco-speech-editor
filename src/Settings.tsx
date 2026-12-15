@@ -1,7 +1,8 @@
+import { sizes, resizeText } from './editor.ts';
 import { Picker } from './Picker.tsx';
 import { VoiceControls } from './VoiceControls.tsx';
 import { isZh } from './i18n.ts';
-import { useSpeech, useUI, useEditor } from './state.ts';
+import { useSpeech, useUI } from './state.ts';
 import { RuntimeSelect, RuntimeDescription } from './RuntimeSelect.tsx';
 import { hideConsole } from './console.ts';
 export function Settings() {
@@ -160,19 +161,11 @@ export function Settings() {
             id="font-size-input"
             label={isZh() ? '编辑器字号' : 'Editor size'}
             value={String(fontSize)}
-            options={[14, 16, 18, 20, 24, 28, 32, 40].map(n => ({
+            options={sizes.map(n => ({
               value: String(n),
               label: n + ' px'
             }))}
-            onChange={value => {
-              const fontSize = Number(value);
-              useUI.setState({ fontSize });
-              for (const { editor } of useEditor.getState().files)
-                editor.updateOptions({
-                  fontSize,
-                  lineHeight: Math.round(fontSize * 1.6)
-                });
-            }}
+            onChange={value => resizeText(Number(value))}
           />
         </div>
         <span id="mute" className="navbar-toggle" style={{ display: 'none' }}>

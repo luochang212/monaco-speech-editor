@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title>What time is it?</title>
+<style type="text/css">
+	body {
+		font-family: "Source Han Sans", "San Francisco", "PingFang SC", "Hiragino Sans GB", "Droid Sans Fallback", "Microsoft YaHei", "sans-serif";
+		font-size: 14px;
+		color: #333;
+	}
+	p {
+		margin: 1em 0;
+	}
+	p:empty {
+		height: 1.5em;
+	}
+	main {
+		margin: 0 5em;
+		max-width: 48em;
+	}
+	h1 {
+		margin: 1em 0;
+		font-size: 24px;
+		font-weight: 300;
+	}
+	button {
+		background: #fff;
+		border: 1px solid #ccc;
+		border-radius: 2px;
+		line-height: 1;
+		padding: .5em;
+	}
+</style>
+</head>
+
+<body>
+<main>
+		
+	<h1>What time is it?</h1>
+	<p>© 2019 Chang Luo</p>
+	<hr>
+	
+	<p>Excuse me, what time is it now O_O ???</p>
+	<br>
+	
+	<button type="button" onclick="document.getElementById('time').innerHTML = Date()">
+		Click Me
+	</button>
+
+	<p id="time"></p>
+	
+</main>
+<script>
+	console.log('Hi there! Welcome to Monaco Speech Editor.');
+	console.log('Monaco Speech Editor is an open source web application.');
+	console.log('The repo address is https://github.com/luochang212/monaco-speech-editor');
+	console.log("If you like this web application or think it's useful,");
+	console.log('could you give me a star on GitHub (●°u°●)​ 」');
+</script>
+</body>
+</html>

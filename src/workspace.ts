@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { activeEditor, htmlCode } from './editor.ts';
+import legacyStarter from '../data/legacy-starter.txt?raw';
+import demos from '../data/code.json';
+import { activeEditor } from './editor.ts';
 import { addFile } from './file-manager.ts';
 import { useEditor, updateFile } from './state.ts';
 
@@ -34,6 +36,7 @@ function valid(data: Snapshot) {
 export function initWorkspace() {
   let previous: string | null = null;
   let restored = false;
+  let migrated = false;
   let dirty = false;
   let timer: number | undefined;
   try {
@@ -41,6 +44,22 @@ export function initWorkspace() {
     if (previous !== null) {
       const data: Snapshot = JSON.parse(previous);
       if (!valid(data)) throw Error('Invalid workspace');
+      const first = data.files[0];
+      if (
+        !first.deleted &&
+        first.name === 'Untitled-1' &&
+        first.language === 'html' &&
+        first.content === legacyStarter &&
+        !data.files.some(f => f.name === 'reading-time.ts')
+      ) {
+        data.files[0] = {
+          name: 'reading-time.ts',
+          language: 'typescript',
+          content: demos['reading-time.ts'],
+          deleted: false
+        };
+        migrated = true;
+      }
       for (const [i, file] of data.files.entries()) {
         addFile(file.content, file.language, file.name);
         if (file.deleted) updateFile(i + 1, { deleted: true });
@@ -52,7 +71,8 @@ export function initWorkspace() {
   } catch {
     useSaveStatus.setState({ status: 'error' });
   }
-  if (!useEditor.getState().files.length) addFile(htmlCode, 'html', '');
+  if (!useEditor.getState().files.length)
+    addFile(demos['reading-time.ts'], 'typescript', 'reading-time.ts');
   // A synchronous final write also covers reload during the debounce interval.
   function flush() {
     if (!dirty) return;
@@ -113,5 +133,6 @@ export function initWorkspace() {
     if (document.hidden) flush();
   });
   window.addEventListener('pagehide', flush);
+  if (restored && migrated) schedule();
   return restored;
 }
