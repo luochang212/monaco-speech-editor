@@ -46,6 +46,7 @@ export function initKeyboard() {
   // keyup event
   // 快捷键设置
   document.addEventListener('keyup', e => {
+    if (e.target instanceof Element && e.target.closest('[role=listbox]')) return;
     // e.preventDefault();
     if (e.ctrlKey && e.altKey && (e.which == 80 || e.which == 13)) {
       // 播放

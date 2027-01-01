@@ -46,6 +46,10 @@ try {
   await page.waitForTimeout(350);
 
   await press('Control+Alt+Space');
+  for (const arrow of ['ArrowDown', 'ArrowUp']) {
+    await press('Control+Alt+' + arrow);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'spot-light-canvas');
+  }
   await press('ArrowDown');
   await press('ArrowRight');
   assert.ok(await page.locator('#character-mode-input').isChecked());
@@ -55,6 +59,10 @@ try {
     'left-nav-button-1'
   );
   await press('Control+Alt+i');
+  for (const arrow of ['ArrowDown', 'ArrowUp']) {
+    await press('Control+Alt+' + arrow);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'linear-index-canvas');
+  }
   for (let i = 0; i < 11; i++) await press('ArrowDown');
   await press('Enter');
   assert.ok(await page.locator('#overview-mode-input').isChecked());

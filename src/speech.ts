@@ -448,7 +448,7 @@ function cursorPosition() {
   easySpeak(
     'Line number is ' +
       currentEditor().getPosition()!.lineNumber +
-      'and column number is ' +
+      ' and column number is ' +
       currentEditor().getPosition()!.column
   );
   // alert('Line number: ' + editor.getPosition()!.lineNumber);
@@ -464,10 +464,11 @@ function cursorJumpToLine(line_number: number) {
 
 function clickJumpToLine() {
   var lineNumber = prompt('Please input the line number:', '');
-  var lineNumber_int = parseInt(lineNumber ?? '', 10); // parseInt: string to int
+  const lineNumber_int = Number(lineNumber);
   if (lineNumber == null || lineNumber == '') {
     easySpeak("You didn't input anything");
   } else if (
+    !/^\d+$/.test(lineNumber.trim()) ||
     lineNumber_int < 1 ||
     lineNumber_int > currentEditor().getModel()!.getLineCount()
   ) {
