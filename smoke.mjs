@@ -15,6 +15,9 @@ assert.deepEqual(
   data.scopes.map(x => x.name[0]),
   ['script', 'function f', 'if']
 );
+const loops = analyze('for (const x of xs) {} for (let k in obj) {}', 'typescript');
+assert.equal(loops.variables, 2);
+assert.equal(analyze('const obj = { run() {}, f: () => 1 }', 'javascript').functions, 2);
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const context = await browser.newContext({

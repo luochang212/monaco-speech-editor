@@ -43,7 +43,8 @@ export function analyze(text: string, language: string) {
             'FunctionExpression',
             'ArrowFunction',
             'MethodDeclaration'
-          ].includes(node.name)
+          ].includes(node.name) ||
+          (node.name === 'Property' && node.getChild('ParamList'))
         ) {
           functions++;
           const id = extract(
@@ -54,7 +55,7 @@ export function analyze(text: string, language: string) {
           name = ['function ' + (id || 'anonymous'), '函数 ' + (id || '匿名')];
         } else if (
           node.name === 'VariableDefinition' &&
-          node.parent?.name === 'VariableDeclaration'
+          ['VariableDeclaration', 'ForOfSpec', 'ForInSpec'].includes(node.parent?.name ?? '')
         )
           variables++;
         else name = controls[node.name];
